@@ -15,15 +15,6 @@ from .exceptions import (
     ConfigError,
     NetworkError,
 )
-from .cache_optimizer import (
-    CacheOptimizer,
-    IncrementalDataUpdater,
-    AccessTracker,
-    cache_optimizer,
-    incremental_updater,
-    tracked_cache_get,
-    schedule_preheat,
-)
 
 __all__ = [
     "calculate_sharpe_ratio",
@@ -41,12 +32,4 @@ __all__ = [
     "ValidationError",
     "ConfigError",
     "NetworkError",
-    # Cache optimizer
-    "CacheOptimizer",
-    "IncrementalDataUpdater",
-    "AccessTracker",
-    "cache_optimizer",
-    "incremental_updater",
-    "tracked_cache_get",
-    "schedule_preheat",
 ]
