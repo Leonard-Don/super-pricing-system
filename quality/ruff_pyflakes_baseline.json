@@ -5,7 +5,7 @@
     "src"
   ],
   "matching": "filename + rule code + message, counted per duplicate occurrence",
-  "total": 169,
+  "total": 167,
   "violations": [
     {
       "key": "backend/app/api/v1/endpoints/cross_market.py|F401|`typing.List` imported but unused",
@@ -473,14 +473,6 @@
     },
     {
       "key": "src/trading/trade_manager.py|F401|`dataclasses.field` imported but unused",
-      "count": 1
-    },
-    {
-      "key": "src/utils/cache_optimizer.py|F401|`datetime.timedelta` imported but unused",
-      "count": 1
-    },
-    {
-      "key": "src/utils/cache_optimizer.py|F841|Local variable `count` is assigned to but never used",
       "count": 1
     },
     {
