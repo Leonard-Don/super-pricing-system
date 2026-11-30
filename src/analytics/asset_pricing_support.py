@@ -68,9 +68,10 @@ def normalize_pricing_symbol(symbol: str) -> str:
 
 
 def pricing_currency_symbol(symbol: str) -> str:
-    if symbol.upper().endswith(".HK"):
+    ticker = symbol.strip().upper()
+    if ticker == "^HSI" or ticker.endswith(".HK"):
         return "HK$"
-    return "¥" if TushareProvider.normalize_ts_code(symbol) else "$"
+    return "¥" if TushareProvider.normalize_ts_code(ticker) else "$"
 
 
 def detect_market(symbol: str) -> str:

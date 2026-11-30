@@ -1,7 +1,7 @@
 export function pricingCurrencySymbol(symbol = ''): string {
   const ticker = symbol.trim().toUpperCase();
   if (/^(?:\d{6}(?:\.(?:SS|SH|SZ|BJ))?|(?:SH|SZ|BJ)\d{6})$/.test(ticker)) return '¥';
-  if (ticker.endsWith('.HK')) return 'HK$';
+  if (ticker === '^HSI' || ticker.endsWith('.HK')) return 'HK$';
   return '$';
 }
 

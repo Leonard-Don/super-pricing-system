@@ -22,6 +22,7 @@ from src.analytics.valuation_model import MARKET_PARAMS, ValuationModel, _detect
         ("600519.SS", "600519.SS", "¥"),
         (" sz000858 ", "000858.SZ", "¥"),
         ("0700.HK", "0700.HK", "HK$"),
+        ("^HSI", "^HSI", "HK$"),
         ("AAPL", "AAPL", "$"),
     ],
 )
