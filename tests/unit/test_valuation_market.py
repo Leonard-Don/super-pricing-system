@@ -7,8 +7,39 @@ market-appropriate WACC inputs and comparable peers.
 """
 
 import pytest
+import pandas as pd
 
+from src.analytics import asset_pricing
+from src.analytics.asset_pricing_support import normalize_pricing_symbol, pricing_currency_symbol
 from src.analytics.valuation_model import MARKET_PARAMS, ValuationModel, _detect_market
+
+
+@pytest.mark.parametrize(
+    ("symbol", "normalized", "currency"),
+    [
+        ("600519", "600519.SS", "¥"),
+        ("600519.SH", "600519.SS", "¥"),
+        ("600519.SS", "600519.SS", "¥"),
+        (" sz000858 ", "000858.SZ", "¥"),
+        ("0700.HK", "0700.HK", "HK$"),
+        ("AAPL", "AAPL", "$"),
+    ],
+)
+def test_pricing_symbols_preserve_market_currency(symbol, normalized, currency):
+    assert normalize_pricing_symbol(symbol) == normalized
+    assert pricing_currency_symbol(normalized) == currency
+
+
+@pytest.mark.parametrize(
+    ("market", "source"),
+    [("CN", "沪深300代理"), ("US", "Kenneth French 或 S&P 500 代理")],
+)
+def test_factor_errors_identify_unavailable_market_source(monkeypatch, market, source):
+    monkeypatch.setattr(asset_pricing, "_fetch_ff_factors", lambda *args, **kwargs: pd.DataFrame())
+    engine = asset_pricing.AssetPricingEngine()
+    returns = pd.Series(dtype=float)
+    assert source in engine._run_capm(returns, "1y", market)["error"]
+    assert source in engine._run_ff3(returns, "1y", market)["error"]
 
 
 @pytest.mark.parametrize(

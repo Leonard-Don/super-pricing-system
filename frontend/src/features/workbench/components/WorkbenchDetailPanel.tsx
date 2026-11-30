@@ -395,7 +395,7 @@ export default function WorkbenchDetailPanel({
             variant="outline"
             className={cn('text-xs shrink-0', getStatusBadgeClass(selectedTask.status))}
           >
-            {selectedTask.status}
+            {STATUS_LABEL[selectedTask.status as keyof typeof STATUS_LABEL] ?? selectedTask.status}
           </Badge>
         )}
       </div>

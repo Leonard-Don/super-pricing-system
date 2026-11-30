@@ -159,6 +159,25 @@ describe('ValuationLabPage', () => {
     });
   });
 
+  it('uses the valuation market currency and keeps missing prices distinct from zero', async () => {
+    mockRunQuantValuationLab.mockResolvedValue({
+      ...MINIMAL_RESULT,
+      symbol: '600519.SS',
+      analysis: { valuation: { current_price: null } },
+      valuation_history: [
+        { timestamp: '2025-06-01T10:00:00Z', fair_value: 0, market_price: null, gap_pct: null },
+      ],
+    });
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /运行估值/ }));
+
+    expect(await screen.findByText('¥182.50')).toBeInTheDocument();
+    expect(screen.getByText('¥0.00')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText('$320.00 / $310.00')).toBeInTheDocument();
+  });
+
   it('shows error message when API call fails', async () => {
     mockRunQuantValuationLab.mockRejectedValue(new Error('服务器错误'));
     renderPage();

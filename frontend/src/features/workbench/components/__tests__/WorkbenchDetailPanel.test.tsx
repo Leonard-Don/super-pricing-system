@@ -130,7 +130,7 @@ describe('WorkbenchDetailPanel — task meta display', () => {
   it('renders task status badge', () => {
     render(<WorkbenchDetailPanel {...defaultProps} />);
     expect(screen.getByTestId('detail-status-badge')).toBeInTheDocument();
-    expect(screen.getByTestId('detail-status-badge')).toHaveTextContent('in_progress');
+    expect(screen.getByTestId('detail-status-badge')).toHaveTextContent('进行中');
   });
 
   it('renders symbol when present', () => {

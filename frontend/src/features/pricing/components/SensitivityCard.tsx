@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import {
   Card,
   CardContent,
@@ -132,17 +133,17 @@ export function SensitivityCard({
     {
       accessorKey: 'growth',
       header: '增长率',
-      cell: ({ getValue }) => `${toFin(getValue()).toFixed(1)}%`,
+      cell: ({ getValue }) => `${(toFin(getValue()) * 100).toFixed(1)}%`,
     },
     {
       accessorKey: 'wacc',
       header: 'WACC',
-      cell: ({ getValue }) => `${toFin(getValue()).toFixed(1)}%`,
+      cell: ({ getValue }) => `${(toFin(getValue()) * 100).toFixed(1)}%`,
     },
     {
       accessorKey: 'fair_value',
       header: '公允价值',
-      cell: ({ getValue }) => `$${toFin(getValue()).toFixed(2)}`,
+      cell: ({ getValue }) => formatPricingCurrency(getValue(), symbol),
     },
   ];
 

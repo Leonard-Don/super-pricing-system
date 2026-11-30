@@ -18,6 +18,7 @@ from src.analytics.asset_pricing_support import (
     factor_source_meta,
     generate_factor_summary,
     normalize_daily_index,
+    normalize_pricing_symbol,
     period_to_days,
     estimate_ff5_factors as estimate_ff5_factors_support,
     estimate_ff_factors as estimate_ff_factors_support,
@@ -100,6 +101,7 @@ class AssetPricingEngine:
         Returns:
             包含 CAPM 和 FF3 分析结果的字典
         """
+        symbol = normalize_pricing_symbol(symbol)
         try:
             # 标的所属市场决定因子来源：A 股回归沪深300 + 中国无风险利率，
             # 美股回归 S&P 500 / Kenneth French。绝不把 A 股收益回归美国因子。
@@ -109,8 +111,10 @@ class AssetPricingEngine:
             stock_data = self.data_manager.get_historical_data(symbol, start_date=start)
             stock_data = normalize_daily_index(stock_data)
 
-            if stock_data.empty or len(stock_data) < 60:
-                return empty_asset_pricing_result("数据不足，至少需要60个交易日")
+            if stock_data.empty:
+                return empty_asset_pricing_result(f"{symbol} 暂无历史行情，无法计算因子回归")
+            if len(stock_data) < 60:
+                return empty_asset_pricing_result(f"历史行情只有 {len(stock_data)} 个交易日，至少需要 60 个")
 
             stock_returns = stock_data["close"].pct_change().dropna()
 
@@ -153,7 +157,8 @@ class AssetPricingEngine:
         try:
             ff = _fetch_ff_factors(period, market=market)
             if ff.empty:
-                return {"error": "无法获取市场因子数据"}
+                source = "沪深300代理" if market == "CN" else "Kenneth French 或 S&P 500 代理"
+                return {"error": f"缺少{source}的市场收益和无风险利率，无法运行 CAPM"}
 
             # 对齐日期
             aligned = pd.DataFrame({
@@ -217,7 +222,8 @@ class AssetPricingEngine:
         try:
             ff = _fetch_ff_factors(period, market=market)
             if ff.empty:
-                return {"error": "无法获取FF因子数据"}
+                source = "沪深300代理" if market == "CN" else "Kenneth French 或 S&P 500 代理"
+                return {"error": f"缺少{source}的市场、规模和价值因子，无法运行 FF3"}
 
             aligned = pd.DataFrame({
                 "stock": stock_returns,

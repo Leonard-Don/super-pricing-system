@@ -67,10 +67,11 @@ export interface PeerMatrix {
 }
 
 export interface ValuationLabResult {
+  symbol?: string;
   ensemble_valuation?: EnsembleValuation;
   analysis?: {
     valuation?: {
-      current_price?: number;
+      current_price?: number | null;
     };
   };
   valuation_history?: ValuationHistoryRow[];

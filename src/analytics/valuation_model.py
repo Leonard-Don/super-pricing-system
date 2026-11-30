@@ -6,6 +6,7 @@
 import logging
 from typing import Dict, Any, Optional
 
+from src.analytics.asset_pricing_support import normalize_pricing_symbol, pricing_currency_symbol
 from src.analytics.valuation_support import (
     benchmark_warnings,
     build_dcf_scenario_configs,
@@ -62,7 +63,7 @@ MARKET_PARAMS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-_CN_MARKET_SUFFIXES = (".ss", ".sh", ".sz", ".hk")
+_CN_MARKET_SUFFIXES = (".ss", ".sh", ".sz", ".bj", ".hk")
 
 
 def _detect_market(symbol: str) -> str:
@@ -93,7 +94,7 @@ class ValuationModel:
         self._benchmark_cache_ttl = 3600
 
     def _cached_fundamentals(self, symbol: str) -> Dict[str, Any]:
-        normalized_symbol = str(symbol or "").strip().upper()
+        normalized_symbol = normalize_pricing_symbol(symbol)
         cached = self._fundamental_cache.get(normalized_symbol)
         if cached:
             return cached
@@ -111,6 +112,7 @@ class ValuationModel:
         Returns:
             包含 DCF、可比估值和综合公允价值的字典
         """
+        symbol = normalize_pricing_symbol(symbol)
         try:
             fundamentals = self._cached_fundamentals(symbol)
 
@@ -149,7 +151,7 @@ class ValuationModel:
                 "comparable": comparable_result,
                 "fair_value": fair_value,
                 "valuation_status": valuation_status,
-                "summary": self._generate_summary(current_price, fair_value, valuation_status)
+                "summary": self._generate_summary(current_price, fair_value, valuation_status, symbol)
             }
 
         except Exception as e:
@@ -486,6 +488,7 @@ class ValuationModel:
         }
 
     def build_sensitivity_analysis(self, symbol: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        symbol = normalize_pricing_symbol(symbol)
         valuation = self.analyze(symbol, overrides=overrides)
         dcf = valuation.get("dcf", {}) or {}
         anchor = dcf.get("sensitivity_anchor", {}) or {}
@@ -534,7 +537,7 @@ class ValuationModel:
             "in_fair_range": fair_value.get("low", 0) <= current_price <= fair_value.get("high", float("inf"))
         }
 
-    def _generate_summary(self, current_price: float, fair_value: Dict, status: Dict) -> str:
+    def _generate_summary(self, current_price: float, fair_value: Dict, status: Dict, symbol: str = "") -> str:
         """生成估值摘要"""
         mid = fair_value.get("mid")
         if not mid:
@@ -544,10 +547,12 @@ class ValuationModel:
         dev_pct = status.get("deviation_pct", 0)
         method = fair_value.get("method", "")
 
-        if dev_pct > 0:
-            return f"当前价格${current_price:.2f}，{method}公允价值${mid:.2f}，溢价{abs(dev_pct):.1f}%（{label}）"
-        else:
-            return f"当前价格${current_price:.2f}，{method}公允价值${mid:.2f}，折价{abs(dev_pct):.1f}%（{label}）"
+        currency = pricing_currency_symbol(symbol)
+        direction = "溢价" if dev_pct > 0 else "折价"
+        return (
+            f"当前价格{currency}{current_price:.2f}，{method}公允价值{currency}{mid:.2f}，"
+            f"{direction}{abs(dev_pct):.1f}%（{label}）"
+        )
 
     def _empty_result(self, reason: str) -> Dict[str, Any]:
         return {

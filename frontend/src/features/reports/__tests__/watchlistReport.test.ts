@@ -98,7 +98,7 @@ describe('buildWatchlistReportRows', () => {
   it('handles null/undefined gap_pct gracefully', () => {
     const rows = buildWatchlistReportRows([makeRow({ gap_pct: null as unknown as number })]);
     expect(rows[0].gapPct).toBe('—');
-    expect(rows[0].direction).toBe('低估');
+    expect(rows[0].direction).toBe('未取得估值');
   });
 });
 

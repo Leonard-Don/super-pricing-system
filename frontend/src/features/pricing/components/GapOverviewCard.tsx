@@ -23,6 +23,7 @@ import {
 } from '@/features/pricing/lib/chartTheme';
 import { DISPLAY_EMPTY } from '@/features/pricing/lib/constants';
 import { getPriceSourceLabel } from '@/features/pricing/lib/pricingResearch';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,11 +65,6 @@ const toFin = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const fmtCurrency = (value: unknown): string => {
-  if (value === null || value === undefined || value === '') return DISPLAY_EMPTY;
-  return `$${toFin(value).toFixed(2)}`;
-};
-
 const fmtAbsPct = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return DISPLAY_EMPTY;
   return `${Math.abs(toFin(value)).toFixed(1)}%`;
@@ -90,6 +86,7 @@ const SEVERITY_COLORS: Record<string, string> = {
 export function GapOverviewCard({ data }: GapOverviewCardProps): React.JSX.Element | null {
   if (!data) return null;
 
+  const fmtCurrency = (value: unknown) => formatPricingCurrency(value, data.symbol);
   const gap = data.gap_analysis ?? {};
   const valuation = data.valuation ?? {};
   const gapPct = gap.gap_pct ?? null;
@@ -217,8 +214,8 @@ export function GapOverviewCard({ data }: GapOverviewCardProps): React.JSX.Eleme
 
             {/* Fair range info */}
             <p className="text-xs text-muted-foreground">
-              公允价值区间: ${toFin(gap.fair_value_low).toFixed(2)} ~{' '}
-              ${toFin(gap.fair_value_high).toFixed(2)}
+              公允价值区间: {fmtCurrency(gap.fair_value_low)} ~{' '}
+              {fmtCurrency(gap.fair_value_high)}
               <span
                 className={`ml-2 inline-flex items-center rounded border px-1.5 py-0.5 ${gap.in_fair_range ? 'border-green-500/40 text-green-400' : 'border-amber-500/40 text-amber-400'}`}
               >
@@ -241,7 +238,7 @@ export function GapOverviewCard({ data }: GapOverviewCardProps): React.JSX.Eleme
                   <YAxis hide domain={['dataMin - 5', 'dataMax + 5']} />
                   <RechartsTooltip
                     content={<GlassTooltip />}
-                    formatter={(v: unknown) => [`$${toFin(v).toFixed(2)}`, '估值']}
+                    formatter={(v: unknown) => [fmtCurrency(v), '估值']}
                   />
                   <ReferenceLine
                     y={toFin(gap.current_price)}

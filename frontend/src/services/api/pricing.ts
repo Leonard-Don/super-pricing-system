@@ -60,6 +60,7 @@ export const runPricingScreener = async (
   period = '1y',
   limit = 10,
   maxWorkers = 3,
+  captureRankings = true,
 ): Promise<ScreenerResponse> => {
   const body: ScreenerBody = { symbols, period, limit, max_workers: maxWorkers };
   const response = await api.post<ScreenerResponse>(
@@ -67,6 +68,7 @@ export const runPricingScreener = async (
     body,
     withTimeoutProfile('analysis', {
       timeout: Math.max(API_TIMEOUT_PROFILES.analysis, 180000),
+      ...(captureRankings ? {} : { params: { capture_rankings: false } }),
     }),
   );
   return response.data;

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import {
   CartesianGrid,
   Line,
@@ -44,6 +45,7 @@ export interface GapHistoryData {
 }
 
 interface GapHistoryCardProps {
+  symbol?: string;
   loading?: boolean;
   error?: string | null;
   historyData?: GapHistoryData | null;
@@ -66,6 +68,7 @@ export function GapHistoryCard({
   loading = false,
   error,
   historyData,
+  symbol,
 }: GapHistoryCardProps): React.JSX.Element {
   const history = historyData?.history ?? [];
   const summary = historyData?.summary ?? {};
@@ -140,7 +143,7 @@ export function GapHistoryCard({
                   formatter={(value: unknown, name: unknown) => [
                     name === 'gap_pct'
                       ? `${toFin(value).toFixed(2)}%`
-                      : `$${toFin(value).toFixed(2)}`,
+                      : formatPricingCurrency(value, symbol),
                     name === 'gap_pct' ? '偏差' : '价格',
                   ]}
                 />

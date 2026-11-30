@@ -251,8 +251,8 @@ describe('useResearchWorkbenchData', () => {
     expect(mockGetResearchTasks.mock.calls.length).toBeGreaterThan(callsBefore);
   });
 
-  it('updateTaskStatus calls updateResearchTask', async () => {
-    mockUpdateResearchTask.mockResolvedValue({ data: { id: 'task-1', status: 'complete' } });
+  it('shows the updated board status in the open detail', async () => {
+    mockUpdateResearchTask.mockResolvedValue({ data: { id: 'task-1', status: 'blocked' } });
 
     const { result } = renderHook(() => useResearchWorkbenchData());
 
@@ -261,10 +261,16 @@ describe('useResearchWorkbenchData', () => {
     });
 
     await act(async () => {
-      await result.current.updateTaskStatus('task-1', 'complete');
+      mockGetResearchTasks.mockResolvedValue({
+        data: defaultTasksResponse.data.map((task) =>
+          task.id === 'task-1' ? { ...task, status: 'blocked' } : task,
+        ),
+      });
+      await result.current.updateTaskStatus('task-1', 'blocked');
     });
 
-    expect(mockUpdateResearchTask).toHaveBeenCalledWith('task-1', { status: 'complete' });
+    expect(mockUpdateResearchTask).toHaveBeenCalledWith('task-1', { status: 'blocked' });
+    expect(result.current.selectedTask?.status).toBe('blocked');
   });
 
   it('addComment calls addResearchTaskComment', async () => {

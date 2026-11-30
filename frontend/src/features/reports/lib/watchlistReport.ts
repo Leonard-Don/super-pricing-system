@@ -4,6 +4,7 @@
  */
 
 import { renderTable } from '@/features/pricing/lib/report';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import { exportToCSV } from '@/lib/export';
 import type { ScreeningRow } from '@/features/pricing/lib/pricingResearch';
 
@@ -14,7 +15,7 @@ export interface WatchlistReportRow {
   price: string;
   fairValue: string;
   gapPct: string;
-  direction: '高估' | '低估';
+  direction: '高估' | '低估' | '未取得估值';
   confidence: string;
   score: string;
 }
@@ -44,7 +45,8 @@ const finiteOrDashPct = (value: unknown, digits = 1): string => {
  * gap > 0 ⇒ market price is above fair value ⇒ 高估 (overvalued).
  * gap ≤ 0 ⇒ market price is below fair value ⇒ 低估 (undervalued).
  */
-const directionFromGap = (gapPct: unknown): '高估' | '低估' => {
+const directionFromGap = (gapPct: unknown): WatchlistReportRow['direction'] => {
+  if (gapPct == null || gapPct === '' || !Number.isFinite(Number(gapPct))) return '未取得估值';
   const n = Number(gapPct);
   return Number.isFinite(n) && n > 0 ? '高估' : '低估';
 };
@@ -110,8 +112,8 @@ export const buildWatchlistReportHtml = (
           ['代码', '现价', '公允价值', '偏差%', '方向', '置信度', '机会分'],
           rows.map((r) => [
             r.symbol,
-            r.price,
-            r.fairValue,
+            formatPricingCurrency(r.price, r.symbol),
+            formatPricingCurrency(r.fairValue, r.symbol),
             r.gapPct,
             r.direction,
             r.confidence,

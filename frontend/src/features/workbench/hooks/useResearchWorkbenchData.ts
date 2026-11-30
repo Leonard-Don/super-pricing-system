@@ -387,9 +387,14 @@ export default function useResearchWorkbenchData() {
   const { loading, stats, liveOverview, liveSnapshot } = liveState;
 
   const [detailState, dispatchDetail] = useReducer(detailReducer, DETAIL_INITIAL);
-  const { detailLoading, selectedTask, timeline, missingTaskNotice } = detailState;
+  const { detailLoading, selectedTask: taskDetail, timeline, missingTaskNotice } = detailState;
 
   const [tasks, setTasks] = useState<WorkbenchTask[]>([]);
+  const selectedTask = useMemo(() => {
+    if (!taskDetail) return null;
+    const boardTask = tasks.find((task) => task.id === taskDetail.id);
+    return boardTask ? { ...taskDetail, status: boardTask.status } : taskDetail;
+  }, [taskDetail, tasks]);
 
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const [showArchived, setShowArchived] = useState(false);

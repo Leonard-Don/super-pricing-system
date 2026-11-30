@@ -14,6 +14,7 @@ import pandas as pd
 from scipy import stats as scipy_stats
 
 from src.data.data_manager import DataManager
+from src.data.providers.tushare_provider import TushareProvider
 
 
 DEFAULT_FACTOR_PREMIA = {
@@ -55,6 +56,21 @@ MARKET_FACTOR_PARAMS: Dict[str, Dict[str, Any]] = {
 }
 
 _CN_MARKET_SUFFIXES = (".ss", ".sh", ".sz", ".bj")
+
+
+def normalize_pricing_symbol(symbol: str) -> str:
+    """Use the pricing provider's ticker spelling for mainland exchange aliases."""
+    token = str(symbol or "").strip().upper()
+    ts_code = TushareProvider.normalize_ts_code(token)
+    if ts_code is None:
+        return token
+    return ts_code.removesuffix(".SH") + ".SS" if ts_code.endswith(".SH") else ts_code
+
+
+def pricing_currency_symbol(symbol: str) -> str:
+    if symbol.upper().endswith(".HK"):
+        return "HK$"
+    return "¥" if TushareProvider.normalize_ts_code(symbol) else "$"
 
 
 def detect_market(symbol: str) -> str:

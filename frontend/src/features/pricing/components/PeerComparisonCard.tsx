@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import {
   Bar,
   BarChart,
@@ -73,10 +74,7 @@ const toFin = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const fmtCurrency = (value: unknown): string => {
-  if (value === null || value === undefined || value === '') return DISPLAY_EMPTY;
-  return `$${toFin(value).toFixed(2)}`;
-};
+
 
 const fmtMultiple = (value: unknown): string => {
   if (value === null || value === undefined || value === '') return DISPLAY_EMPTY;
@@ -135,9 +133,9 @@ export function PeerComparisonCard({
         const r = row.original;
         return (
           <span className="font-mono tabular-nums text-sm">
-            <DataNumber value={fmtCurrency(r.current_price)} />{' '}
+            <DataNumber value={formatPricingCurrency(r.current_price, r.symbol)} />{' '}
             /{' '}
-            <DataNumber value={fmtCurrency(r.fair_value)} tone="amber" />
+            <DataNumber value={formatPricingCurrency(r.fair_value, r.symbol)} tone="amber" />
           </span>
         );
       },
