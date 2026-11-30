@@ -7,6 +7,7 @@ import asyncio
 from datetime import datetime, timezone
 from functools import lru_cache
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -83,7 +84,7 @@ async def factor_model_analysis(
 ):
     """
     因子模型分析（CAPM + Fama-French 三因子）
-    
+
     返回 Alpha、Beta、因子暴露度、R² 等指标
     """
     return await _run_pricing_action(
@@ -100,7 +101,7 @@ async def valuation_analysis(
 ):
     """
     内在价值估值分析（DCF + 可比估值法）
-    
+
     返回 DCF 估值、可比估值、公允价值区间
     """
     return await _run_pricing_action(
@@ -135,7 +136,7 @@ async def gap_analysis(
 ):
     """
     定价差异分析（核心端点）
-    
+
     整合因子模型和估值模型，分析市价 vs 内在价值的偏差及驱动因素
     """
     return await _run_pricing_action(
@@ -167,6 +168,7 @@ def _capture_screener_rankings(results: dict) -> None:
 async def pricing_screener(
     request: PricingScreenerRequest,
     analyzer: PricingGapAnalyzer = Depends(_get_gap_analyzer),
+    capture_rankings: Annotated[bool, Query(description="保存筛选排名供研究工作台使用")] = True,
 ):
     """
     定价候选池筛选
@@ -176,7 +178,8 @@ async def pricing_screener(
     def _run():
         result = run_screening(analyzer, request.symbols, request.period, request.limit, request.max_workers)
         response = build_screener_response(result)
-        _capture_screener_rankings(result)
+        if capture_rankings:
+            _capture_screener_rankings(result)
         return response
 
     return await _run_pricing_action(
@@ -233,7 +236,7 @@ async def pricing_peer_comparison(
 async def get_benchmark_factors():
     """
     获取当前市场因子数据快照
-    
+
     返回最新的 Fama-French 三因子和市场指标
     """
     from src.analytics.asset_pricing import _fetch_ff_factors

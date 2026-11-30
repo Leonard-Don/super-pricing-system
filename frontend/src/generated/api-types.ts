@@ -3741,7 +3741,10 @@ export interface operations {
     };
     pricing_screener_pricing_screener_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 保存筛选排名供研究工作台使用 */
+                capture_rankings?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

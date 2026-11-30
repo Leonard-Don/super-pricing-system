@@ -1,3 +1,5 @@
+import { formatPricingCurrency } from './currency';
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 const escapeHtml = (value: unknown): string =>
@@ -53,11 +55,6 @@ const sanitizeAuditPayloadValue = (value: unknown): SanitizedValue => {
   }
 
   return value as SanitizedValue;
-};
-
-const formatCurrency = (value: unknown, digits = 2): string => {
-  const numeric = finiteOrPlaceholder(value);
-  return numeric === null ? '—' : `$${numeric.toFixed(digits)}`;
 };
 
 const formatPercentPoints = (value: unknown, digits = 1): string => {
@@ -186,6 +183,7 @@ export const buildPricingResearchReportHtml = ({
   peerComparison = {},
 }: ReportHtmlInput): string => {
   const a = analysis as Record<string, unknown>;
+  const formatCurrency = (value: unknown) => formatPricingCurrency(value, String(a.symbol ?? symbol ?? ''));
   const gap = (a?.gap_analysis ?? {}) as Record<string, unknown>;
   const valuation = (a?.valuation ?? {}) as Record<string, unknown>;
   const factorModel = (a?.factor_model ?? {}) as Record<string, unknown>;
@@ -542,8 +540,8 @@ export const buildPricingResearchReportHtml = ({
             ['标的', '现价', '公允价值', '溢折价'],
             peerRows.slice(0, 6).map((item) => [
               String(item.symbol ?? '—'),
-              formatCurrency(item.current_price),
-              formatCurrency(item.fair_value),
+              formatPricingCurrency(item.current_price, String(item.symbol ?? '')),
+              formatPricingCurrency(item.fair_value, String(item.symbol ?? '')),
               formatPercentPoints(item.premium_discount),
             ]),
           )}
@@ -573,8 +571,10 @@ export const buildPricingResearchReportHtml = ({
 </html>`;
 };
 
-export const openPricingResearchPrintWindow = (reportHtml: string): boolean => {
-  const printWindow = window.open('', '_blank');
+export const openPricingResearchPrintWindow = (
+  reportHtml: string,
+  printWindow = window.open('', '_blank'),
+): boolean => {
   if (!printWindow) {
     return false;
   }

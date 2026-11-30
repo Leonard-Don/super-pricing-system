@@ -368,6 +368,20 @@
         "summary": "Pricing Screener",
         "description": "定价候选池筛选\n\n对一组标的运行定价差异分析，并按机会分排序返回。",
         "operationId": "pricing_screener_pricing_screener_post",
+        "parameters": [
+          {
+            "name": "capture_rankings",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "保存筛选排名供研究工作台使用",
+              "default": true,
+              "title": "Capture Rankings"
+            },
+            "description": "保存筛选排名供研究工作台使用"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

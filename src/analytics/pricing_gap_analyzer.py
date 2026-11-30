@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .asset_pricing import AssetPricingEngine
+from .asset_pricing_support import normalize_pricing_symbol, pricing_currency_symbol
 from .pricing_gap_support import (
     assess_confidence,
     assess_factor_valuation_alignment,
@@ -114,7 +115,7 @@ class PricingGapAnalyzer:
         Returns:
             综合定价差异分析结果
         """
-        normalized_symbol = str(symbol or "").strip().upper()
+        normalized_symbol = normalize_pricing_symbol(symbol)
         normalized_period = str(period or "1y").strip() or "1y"
         cached = self._get_cached_analysis(normalized_symbol, normalized_period)
         if cached is not None:
@@ -202,7 +203,7 @@ class PricingGapAnalyzer:
         normalized_symbols = []
         seen = set()
         for raw_symbol in symbols or []:
-            symbol = str(raw_symbol or "").strip().upper()
+            symbol = normalize_pricing_symbol(raw_symbol)
             if not symbol or symbol in seen:
                 continue
             seen.add(symbol)
@@ -321,6 +322,7 @@ class PricingGapAnalyzer:
 
     def build_gap_history(self, symbol: str, period: str = "1y", points: int = 60) -> Dict[str, Any]:
         """Build a historical series of market price versus current fair value anchor."""
+        symbol = normalize_pricing_symbol(symbol)
         analysis = self.analyze(symbol, period)
         gap = analysis.get("gap_analysis", {}) or {}
         fair_value_mid = gap.get("fair_value_mid")
@@ -381,6 +383,7 @@ class PricingGapAnalyzer:
         limit: int = 5,
     ) -> Dict[str, Any]:
         """Build a lightweight peer set using sector/industry similarity and valuation context."""
+        symbol = normalize_pricing_symbol(symbol)
         data_manager = self.valuation_model.data_manager
         target_fundamentals = data_manager.get_fundamental_data(symbol)
         if "error" in target_fundamentals:
@@ -942,7 +945,11 @@ class PricingGapAnalyzer:
             people_suffix = "；人的维度偏脆弱"
         elif (people_layer or {}).get("stance") == "supportive":
             people_suffix = "；人的维度偏支撑"
-        return f"市价${current}，公允价值${fair}，{direction}{abs(gap_pct):.1f}%（{severity_label}），估值状态：{val_label}{people_suffix}"
+        currency = pricing_currency_symbol(valuation.get("symbol") or "")
+        return (
+            f"市价{currency}{current}，公允价值{currency}{fair}，{direction}{abs(gap_pct):.1f}%"
+            f"（{severity_label}），估值状态：{val_label}{people_suffix}"
+        )
 
     def _load_alt_context(self, symbol: str) -> Dict[str, Any]:
         symbol = str(symbol or "").strip().upper()

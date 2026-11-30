@@ -2,7 +2,7 @@
  * Unit tests for useWatchlistReport hook — orchestration with mocked APIs.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import useWatchlistReport from '../hooks/useWatchlistReport';
 
@@ -111,7 +111,11 @@ const MOCK_SCREENER_RESULT = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockOpenPrint.mockReturnValue(true);
+  const popup = { opener: window, document: document.implementation.createHTMLDocument() };
+  vi.spyOn(window, 'open').mockReturnValue({ ...popup, close: vi.fn() } as unknown as Window);
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('useWatchlistReport', () => {
   it('initial state: not loading, no error, not empty', () => {
@@ -138,6 +142,7 @@ describe('useWatchlistReport', () => {
       '1y',
       MOCK_SYMBOLS.length,
       expect.any(Number),
+      false,
     );
   });
 
@@ -240,5 +245,44 @@ describe('useWatchlistReport', () => {
 
     expect(mockBuildCsv).toHaveBeenCalledOnce();
     expect(mockOpenPrint).not.toHaveBeenCalled();
+  });
+
+  it('exports all 32 default symbols across two batches, including unavailable valuations', async () => {
+    const symbols = Array.from({ length: 32 }, (_, index) => `STOCK${index}`);
+    mockFetchWatchlist.mockResolvedValue(symbols);
+    mockRunScreener.mockImplementation(async (batch) => ({
+      results: batch.slice(1).map((symbol) => ({ ...MOCK_SCREENER_RESULT.results[0], symbol })),
+      failures: [{ symbol: batch[0], error: 'No history' }],
+    }));
+    const { result } = renderHook(() => useWatchlistReport());
+
+    await act(() => result.current.downloadCsv());
+
+    expect(mockRunScreener.mock.calls).toEqual([
+      [symbols.slice(0, 25), '1y', 25, 6, false],
+      [symbols.slice(25), '1y', 7, 6, false],
+    ]);
+    const rows = mockBuildCsv.mock.calls[0][0];
+    expect(rows.map(({ symbol }) => symbol).sort()).toEqual([...symbols].sort());
+    expect(rows.filter(({ direction }) => direction === '未取得估值').map(({ symbol }) => symbol))
+      .toEqual([symbols[0], symbols[25]]);
+  });
+
+  it('exports successful rows when the next batch fails at the request level', async () => {
+    const symbols = [...Array.from({ length: 25 }, (_, index) => `STOCK${index}`), 'AAPL'];
+    mockFetchWatchlist.mockResolvedValue(symbols);
+    mockRunScreener
+      .mockResolvedValueOnce({
+        results: symbols.slice(0, 25).map((symbol) => ({ ...MOCK_SCREENER_RESULT.results[0], symbol })),
+      })
+      .mockRejectedValueOnce(new Error('Timed out'));
+    const { result } = renderHook(() => useWatchlistReport());
+
+    await act(() => result.current.downloadCsv());
+
+    expect(mockBuildCsv.mock.calls[0][0]).toHaveLength(26);
+    expect(mockBuildCsv.mock.calls[0][0][25]).toMatchObject({
+      symbol: 'AAPL', price: '—', gapPct: '—', direction: '未取得估值',
+    });
   });
 });

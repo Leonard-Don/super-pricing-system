@@ -29,6 +29,7 @@ import {
   CHART_GLOW,
 } from '@/features/pricing/lib/chartTheme';
 import { RANGE_BASIS_LABELS, DISPLAY_EMPTY } from '@/features/pricing/lib/constants';
+import { formatPricingCurrency, pricingCurrencySymbol } from '@/features/pricing/lib/currency';
 import { Reveal, GlassTooltip } from '@/components/command';
 
 // ---------------------------------------------------------------------------
@@ -111,6 +112,7 @@ export interface ValuationData {
 }
 
 interface ValuationCardProps {
+  symbol?: string;
   data: ValuationData | null | undefined;
 }
 
@@ -130,19 +132,20 @@ const COMPACT_UNITS = [
   { value: 1_000, suffix: 'K' },
 ] as const;
 
-function fmtCompact(value: unknown): string {
+function fmtCompact(value: unknown, currency: string): string {
+  if (value == null || value === '') return DISPLAY_EMPTY;
   const n = Number(value);
   if (!Number.isFinite(n)) return DISPLAY_EMPTY;
-  if (n === 0) return '$0';
+  if (n === 0) return `${currency}0`;
   const abs = Math.abs(n);
   const unit = COMPACT_UNITS.find((u) => abs >= u.value);
   if (!unit) {
     const digits = abs >= 100 ? 0 : abs >= 10 ? 1 : 2;
-    return `${n < 0 ? '-' : ''}$${abs.toFixed(digits).replace(/\.0+$/, '')}`;
+    return `${n < 0 ? '-' : ''}${currency}${abs.toFixed(digits).replace(/\.0+$/, '')}`;
   }
   const scaled = abs / unit.value;
   const digits = scaled >= 100 ? 0 : scaled >= 10 ? 1 : 2;
-  return `${n < 0 ? '-' : ''}$${scaled.toFixed(digits).replace(/\.0+$/, '')}${unit.suffix}`;
+  return `${n < 0 ? '-' : ''}${currency}${scaled.toFixed(digits).replace(/\.0+$/, '')}${unit.suffix}`;
 }
 
 function SectionDivider({ label }: { label: string }) {
@@ -166,8 +169,11 @@ function TagBadge({ children }: { children: React.ReactNode }) {
 // Main card
 // ---------------------------------------------------------------------------
 
-export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element | null {
+export function ValuationCard({ data, symbol }: ValuationCardProps): React.JSX.Element | null {
   if (!data) return null;
+
+  const fmtCurrency = (value: unknown) => formatPricingCurrency(value, symbol);
+  const fmtChartCurrency = (value: unknown) => fmtCompact(value, pricingCurrencySymbol(symbol));
 
   const dcf = data.dcf ?? {};
   const monteCarlo = data.monte_carlo ?? {};
@@ -196,7 +202,7 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
     {
       accessorKey: 'intrinsic_value',
       header: '公允价值',
-      cell: ({ getValue }) => `$${toFin(getValue()).toFixed(2)}`,
+      cell: ({ getValue }) => fmtCurrency(getValue()),
     },
     {
       id: 'wacc',
@@ -244,7 +250,7 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
       header: '公允价值',
       cell: ({ getValue }) => {
         const v = getValue() as number | null;
-        return v != null ? `$${v.toFixed(2)}` : DISPLAY_EMPTY;
+        return fmtCurrency(v);
       },
     },
   ];
@@ -269,10 +275,10 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
           <div className="rounded-lg border border-border bg-muted/20 text-center py-4 mb-3">
             <p className="text-xs text-muted-foreground mb-1">综合公允价值</p>
             <p className="font-mono text-3xl font-bold text-primary">
-              ${toFin(fairValue.mid).toFixed(2)}
+              {fmtCurrency(fairValue.mid)}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              区间: ${toFin(fairValue.low).toFixed(2)} ~ ${toFin(fairValue.high).toFixed(2)}
+              区间: {fmtCurrency(fairValue.low)} ~ {fmtCurrency(fairValue.high)}
             </p>
             {fairValue.method && (
               <p className="text-xs text-muted-foreground mt-0.5">方法: {fairValue.method}</p>
@@ -291,7 +297,7 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
                     <YAxis hide />
                     <RechartsTooltip
                       content={<GlassTooltip />}
-                      formatter={(v: unknown) => [`$${toFin(v).toFixed(2)}`, '估值']}
+                      formatter={(v: unknown) => [fmtCurrency(v), '估值']}
                     />
                     <Line
                       type="monotone"
@@ -318,7 +324,7 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
               <div className="flex flex-col gap-0.5">
                 <span className="text-xs text-muted-foreground">DCF 内在价值</span>
                 <span className="font-mono text-sm font-semibold">
-                  ${toFin(dcf.intrinsic_value).toFixed(2)}
+                  {fmtCurrency(dcf.intrinsic_value)}
                 </span>
               </div>
               <div className="flex flex-col gap-0.5">
@@ -363,14 +369,14 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
                       <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID_COLOR} />
                       <XAxis dataKey="year" tick={{ fill: CHART_TICK_COLOR, fontSize: 11 }} />
                       <YAxis
-                        tickFormatter={fmtCompact}
+                        tickFormatter={fmtChartCurrency}
                         width={64}
                         tick={{ fill: CHART_TICK_COLOR, fontSize: 11 }}
                       />
                       <Legend />
                       <RechartsTooltip
                         content={<GlassTooltip />}
-                        formatter={(v: unknown, name: unknown) => [fmtCompact(v), name as string]}
+                        formatter={(v: unknown, name: unknown) => [fmtChartCurrency(v), name as string]}
                       />
                       <Area
                         type="monotone"
@@ -410,9 +416,9 @@ export function ValuationCard({ data }: ValuationCardProps): React.JSX.Element |
                 <SectionDivider label="Monte Carlo 估值分布" />
                 <div className="flex flex-wrap gap-1 mb-2">
                   <TagBadge>样本 {monteCarlo.sample_count ?? 0}</TagBadge>
-                  <TagBadge>P10 ${toFin(monteCarlo.p10).toFixed(2)}</TagBadge>
-                  <TagBadge>P50 ${toFin(monteCarlo.p50).toFixed(2)}</TagBadge>
-                  <TagBadge>P90 ${toFin(monteCarlo.p90).toFixed(2)}</TagBadge>
+                  <TagBadge>P10 {fmtCurrency(monteCarlo.p10)}</TagBadge>
+                  <TagBadge>P50 {fmtCurrency(monteCarlo.p50)}</TagBadge>
+                  <TagBadge>P90 {fmtCurrency(monteCarlo.p90)}</TagBadge>
                 </div>
                 <div style={{ width: '100%', height: 200 }}>
                   <ResponsiveContainer width="100%" height="100%">

@@ -26,6 +26,8 @@ export interface UseWatchlistReportResult {
   isEmpty: boolean;
 }
 
+const SCREENER_BATCH_SIZE = 25;
+
 export default function useWatchlistReport(): UseWatchlistReportResult {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,20 +47,35 @@ export default function useWatchlistReport(): UseWatchlistReportResult {
         return null;
       }
 
-      const payload = await runPricingScreener(
-        symbols,
-        '1y',
-        symbols.length,
-        Math.min(6, symbols.length),
-      );
-      const rawResults = (
-        (payload as Record<string, unknown>)?.results as ScreeningRow[] | undefined
-      ) ?? [];
+      const rows: ScreeningRow[] = [];
+      const unavailable: string[] = [];
+      let completedBatches = 0;
+      let batchError: unknown;
+      for (let offset = 0; offset < symbols.length; offset += SCREENER_BATCH_SIZE) {
+        const batch = symbols.slice(offset, offset + SCREENER_BATCH_SIZE);
+        try {
+          const payload = await runPricingScreener(batch, '1y', batch.length, Math.min(6, batch.length), false);
+          const result = payload as { results?: ScreeningRow[]; failures?: { symbol: string }[] };
+          rows.push(...(result.results ?? []));
+          unavailable.push(...(result.failures ?? []).map(({ symbol }) => symbol));
+          completedBatches += 1;
+        } catch (err) {
+          batchError = err;
+          unavailable.push(...batch);
+        }
+      }
+      if (!completedBatches) throw batchError;
 
-      return buildWatchlistReportRows(rawResults);
+      return [
+        ...buildWatchlistReportRows(rows),
+        ...unavailable.map((symbol) => ({
+          symbol, price: '—', fairValue: '—', gapPct: '—',
+          direction: '未取得估值' as const, confidence: '—', score: '—',
+        })),
+      ];
     } catch (err) {
-      const e = err as { userMessage?: string; message?: string };
-      setError(e.userMessage ?? e.message ?? '报告生成失败，请稍后重试');
+      const e = err as { userMessage?: string; message?: string } | undefined;
+      setError(e?.userMessage ?? e?.message ?? '报告生成失败，请稍后重试');
       return null;
     } finally {
       setLoading(false);
@@ -66,14 +83,23 @@ export default function useWatchlistReport(): UseWatchlistReportResult {
   }, []);
 
   const generateAndPrint = useCallback(async () => {
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.opener = null;
+      printWindow.document.title = '自选股错价报告';
+      printWindow.document.body.textContent = '正在生成报告…';
+    }
     const rows = await fetchRows();
-    if (!rows) return;
+    if (!rows) {
+      printWindow?.close();
+      return;
+    }
 
     const html = buildWatchlistReportHtml(rows, {
       generatedAt: new Date().toLocaleString('zh-CN'),
     });
 
-    const opened = openPricingResearchPrintWindow(html);
+    const opened = printWindow && !printWindow.closed && openPricingResearchPrintWindow(html, printWindow);
     if (!opened) {
       // Popup blocked — fall back to CSV download
       buildWatchlistReportCsv(rows);

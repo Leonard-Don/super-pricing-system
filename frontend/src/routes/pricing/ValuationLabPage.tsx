@@ -32,7 +32,8 @@ import useValuationLab, {
   type ValuationHistoryRow,
   type PeerRow,
 } from '@/features/pricing/hooks/useValuationLab';
-import { formatCurrency, formatPercentage } from '@/utils/formatting';
+import { formatPercentage } from '@/utils/formatting';
+import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import { CredibilityPanel } from '@/features/credibility/components/CredibilityPanel';
 import { fetchPricingCredibility } from '@/features/credibility/api';
 import type { CredibilityResponse } from '@/features/credibility/types';
@@ -62,13 +63,13 @@ function formatSignedPct(v: number): string {
 // Table column definitions
 // ---------------------------------------------------------------------------
 
-const MODEL_COLUMNS: ColumnDef<ValuationModel>[] = [
+const buildModelColumns = (symbol?: string): ColumnDef<ValuationModel>[] => [
   { accessorKey: 'model', header: '模型' },
   {
     accessorKey: 'value',
     header: '估值',
     cell: ({ getValue }) => (
-      <DataNumber value={formatCurrency(Number(getValue() ?? 0))} />
+      <DataNumber value={formatPricingCurrency(getValue(), symbol)} />
     ),
   },
   {
@@ -86,7 +87,7 @@ const MODEL_COLUMNS: ColumnDef<ValuationModel>[] = [
   },
 ];
 
-const HISTORY_COLUMNS: ColumnDef<ValuationHistoryRow>[] = [
+const buildHistoryColumns = (symbol?: string): ColumnDef<ValuationHistoryRow>[] => [
   {
     accessorKey: 'timestamp',
     header: '时间',
@@ -97,21 +98,23 @@ const HISTORY_COLUMNS: ColumnDef<ValuationHistoryRow>[] = [
     accessorKey: 'fair_value',
     header: '综合公允价值',
     cell: ({ getValue }) => (
-      <DataNumber value={formatCurrency(Number(getValue() ?? 0))} />
+      <DataNumber value={formatPricingCurrency(getValue(), symbol)} />
     ),
   },
   {
     accessorKey: 'market_price',
     header: '现价',
     cell: ({ getValue }) => (
-      <DataNumber value={formatCurrency(Number(getValue() ?? 0))} />
+      <DataNumber value={formatPricingCurrency(getValue(), symbol)} />
     ),
   },
   {
     accessorKey: 'gap_pct',
     header: '偏离',
     cell: ({ getValue }) => {
-      const v = Number(getValue() ?? 0);
+      const gap = getValue<number | null | undefined>();
+      if (gap == null) return <DataNumber value="—" />;
+      const v = Number(gap);
       const label = formatSignedPct(v);
       return (
         <div className="flex flex-col gap-1 min-w-[80px]">
@@ -152,10 +155,10 @@ const PEER_COLUMNS: ColumnDef<PeerRow>[] = [
     id: 'price_fair',
     header: '现价 / 公允',
     cell: ({ row }) => {
-      const { current_price, fair_value } = row.original;
+      const { current_price, fair_value, symbol } = row.original;
       return (
         <DataNumber
-          value={`${formatCurrency(current_price ?? 0)} / ${formatCurrency(fair_value ?? 0)}`}
+          value={`${formatPricingCurrency(current_price, symbol)} / ${formatPricingCurrency(fair_value, symbol)}`}
         />
       );
     },
@@ -333,7 +336,7 @@ export default function ValuationLabPage(): React.JSX.Element {
 
   // Sparkline points: fair_value series from history (most recent last)
   const historyFairValuePoints: number[] = React.useMemo(
-    () => historyRows.map((r) => Number(r.fair_value ?? 0)).filter(Number.isFinite),
+    () => historyRows.flatMap(({ fair_value }) => fair_value == null ? [] : [fair_value]),
     [historyRows],
   );
 
@@ -462,7 +465,7 @@ export default function ValuationLabPage(): React.JSX.Element {
             <Reveal delay={0}>
               <StatPanel
                 label="综合公允价值"
-                value={formatCurrency(result.ensemble_valuation?.fair_value ?? 0)}
+                value={formatPricingCurrency(result.ensemble_valuation?.fair_value, result.symbol)}
                 focus
                 animate
                 decimals={2}
@@ -479,13 +482,13 @@ export default function ValuationLabPage(): React.JSX.Element {
 
             {/* 市场偏离 — tone by sign (pos = gap>0 priced-above / neg = gap<0 priced-below) */}
             {(() => {
-              const v = result.ensemble_valuation?.gap_pct ?? 0;
+              const v = result.ensemble_valuation?.gap_pct;
               return (
                 <Reveal delay={60}>
                   <StatPanel
                     label="市场偏离"
-                    value={formatSignedPct(v)}
-                    tone={v > 0 ? 'pos' : v < 0 ? 'neg' : 'default'}
+                    value={v == null ? '—' : formatSignedPct(v)}
+                    tone={v == null || v === 0 ? 'default' : v > 0 ? 'pos' : 'neg'}
                     meta={<span className="text-[var(--cmd-ink3)]">DEVIATION</span>}
                   />
                 </Reveal>
@@ -497,7 +500,7 @@ export default function ValuationLabPage(): React.JSX.Element {
               <div className="flex flex-col gap-0.5 rounded-2xl border border-[var(--cmd-glass-border)] bg-[var(--cmd-glass)] p-4 backdrop-blur-md">
                 <span className="text-[11px] uppercase tracking-wider text-[var(--cmd-ink3)]">现价</span>
                 <DataNumber
-                  value={formatCurrency(result.analysis?.valuation?.current_price ?? 0)}
+                  value={formatPricingCurrency(result.analysis?.valuation?.current_price, result.symbol)}
                   className="text-2xl"
                 />
               </div>
@@ -510,7 +513,7 @@ export default function ValuationLabPage(): React.JSX.Element {
               <div>
                 <SectionFrame title="模型集成权重" latin="MODEL WEIGHTS" />
                 <GlassPanel className="p-4">
-                  <DataTable columns={MODEL_COLUMNS} data={modelRows} />
+                  <DataTable columns={buildModelColumns(result.symbol)} data={modelRows} />
                 </GlassPanel>
               </div>
             </Reveal>
@@ -522,7 +525,7 @@ export default function ValuationLabPage(): React.JSX.Element {
               <div>
                 <SectionFrame title="估值历史追踪" latin="HISTORY" />
                 <GlassPanel className="p-4">
-                  <DataTable columns={HISTORY_COLUMNS} data={historyRows} />
+                  <DataTable columns={buildHistoryColumns(result.symbol)} data={historyRows} />
                 </GlassPanel>
               </div>
             </Reveal>

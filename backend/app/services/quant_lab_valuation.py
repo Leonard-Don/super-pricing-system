@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, overload
 
 import numpy as np
 import pandas as pd
 
+from src.analytics.asset_pricing_support import normalize_pricing_symbol
 
-def _safe_float(value: Any, default: float = 0.0) -> float:
+
+@overload
+def _safe_float(value: Any, default: float = 0.0) -> float: ...
+
+
+@overload
+def _safe_float(value: Any, default: None) -> float | None: ...
+
+
+def _safe_float(value: Any, default: float | None = 0.0) -> float | None:
     try:
         numeric = float(value)
         if math.isnan(numeric) or math.isinf(numeric):
@@ -93,12 +103,12 @@ class QuantLabValuationService:
         self._peer_candidate_pool_fn = peer_candidate_pool_fn
 
     def analyze_valuation_lab(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        symbol = str(payload.get("symbol") or "").strip().upper()
+        symbol = normalize_pricing_symbol(payload.get("symbol") or "")
         if not symbol:
             raise ValueError("symbol is required")
         period = str(payload.get("period") or "1y")
         requested_peers = [
-            str(item or "").strip().upper()
+            normalize_pricing_symbol(item or "")
             for item in (payload.get("peer_symbols") or [])
             if str(item or "").strip()
         ]
@@ -106,12 +116,15 @@ class QuantLabValuationService:
 
         analysis = self._load_valuation_analysis(symbol, period)
         valuation = analysis.get("valuation") or {}
+        if valuation.get("current_price_source") == "unavailable":
+            valuation = {**valuation, "current_price": None}
+            analysis = {**analysis, "valuation": valuation}
         monte_carlo = valuation.get("monte_carlo") or {}
         fair_value = valuation.get("fair_value") or {}
         dcf = valuation.get("dcf") or {}
 
         ensemble = self._build_valuation_ensemble(
-            current_price=_safe_float(valuation.get("current_price")),
+            current_price=_safe_float(valuation.get("current_price"), None),
             dcf_value=_safe_float(dcf.get("intrinsic_value"), None),
             comparable_value=_safe_float(fair_value.get("mid"), None),
             monte_carlo=monte_carlo,
@@ -133,27 +146,27 @@ class QuantLabValuationService:
     def _build_valuation_ensemble(
         self,
         *,
-        current_price: float,
+        current_price: float | None,
         dcf_value: Optional[float],
         comparable_value: Optional[float],
         monte_carlo: Dict[str, Any],
     ) -> Dict[str, Any]:
         anchors = []
-        if dcf_value:
+        if dcf_value is not None:
             anchors.append(("dcf", dcf_value, 0.45))
-        if comparable_value:
+        if comparable_value is not None:
             anchors.append(("comparable", comparable_value, 0.35))
-        monte_carlo_p50 = monte_carlo.get("p50")
-        if monte_carlo_p50:
-            anchors.append(("monte_carlo", _safe_float(monte_carlo_p50), 0.20))
+        monte_carlo_p50 = _safe_float(monte_carlo.get("p50"), None)
+        if monte_carlo_p50 is not None:
+            anchors.append(("monte_carlo", monte_carlo_p50, 0.20))
         if not anchors:
             return {"fair_value": None, "confidence_interval": None, "gap_pct": None, "models": []}
 
         total_weight = sum(weight for _, _, weight in anchors) or 1.0
         fair_value = sum(value * weight for _, value, weight in anchors) / total_weight
-        confidence_low = monte_carlo.get("p10") or min(value for _, value, _ in anchors)
-        confidence_high = monte_carlo.get("p90") or max(value for _, value, _ in anchors)
-        gap_pct = ((current_price - fair_value) / fair_value) * 100 if fair_value else None
+        confidence_low = _safe_float(monte_carlo.get("p10"), min(value for _, value, _ in anchors))
+        confidence_high = _safe_float(monte_carlo.get("p90"), max(value for _, value, _ in anchors))
+        gap_pct = ((current_price - fair_value) / fair_value) * 100 if fair_value and current_price is not None else None
         return {
             "fair_value": round(float(fair_value), 2),
             "confidence_interval": {
@@ -187,7 +200,18 @@ class QuantLabValuationService:
         # Guard the read-modify-write so concurrent threadpool calls can't lose updates.
         with self._lock:
             payload = self._read_store(filepath, default=[])
-            payload = [entry, *(payload or [])][:60]
+            history = payload or []
+            code, _, exchange = symbol.partition(".")
+            if code.isascii() and code.isdigit() and len(code) == 6 and exchange in {"SS", "SZ", "BJ"}:
+                aliases = [code, f"SH{code}", f"{code}.SH"] if exchange == "SS" else [code, f"{exchange}{code}"]
+                entries = {(row.get("timestamp"), row.get("period")): row for row in history}
+                for alias in aliases:
+                    if normalize_pricing_symbol(alias) != symbol:
+                        continue
+                    for row in self._read_store(filepath.with_name(f"{alias}.json"), default=[]) or []:
+                        entries.setdefault((row.get("timestamp"), row.get("period")), row)
+                history = sorted(entries.values(), key=lambda row: row.get("timestamp") or "", reverse=True)
+            payload = [entry, *history][:60]
             self._write_store(filepath, payload)
         return payload[:30]
 

@@ -78,6 +78,7 @@ export function PricingResults({
   const factorModel = data.factor_model as FactorModelData | null | undefined;
   const valuation = data.valuation as ValuationData | null | undefined;
   const gapOverviewData = data as GapOverviewData | null | undefined;
+  const resultSymbol = gapOverviewData?.symbol ?? symbol;
 
   return (
     <div className="space-y-4">
@@ -87,12 +88,12 @@ export function PricingResults({
       {/* Row 2: Factor Model + Valuation (2-col lg) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <FactorModelCard data={factorModel} />
-        <ValuationCard data={valuation} />
+        <ValuationCard data={valuation} symbol={resultSymbol} />
       </div>
 
       {/* Row 3: Sensitivity (full-width) */}
       <SensitivityCard
-        symbol={symbol ?? (data.symbol as string | undefined)}
+        symbol={resultSymbol}
         loading={sensitivityLoading}
         error={sensitivityError}
         sensitivity={sensitivity as Parameters<typeof SensitivityCard>[0]['sensitivity']}
@@ -104,6 +105,7 @@ export function PricingResults({
       {/* Row 4: Gap History + Peer Comparison (2-col lg) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <GapHistoryCard
+          symbol={resultSymbol}
           loading={gapHistoryLoading}
           error={gapHistoryError}
           historyData={gapHistory}

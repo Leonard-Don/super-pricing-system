@@ -61,9 +61,9 @@ describe('buildWatchlistReportRows', () => {
     expect(rows[0].direction).toBe('低估');
   });
 
-  it('maps gap_pct === 0 to direction 低估 (not positive → undervalued)', () => {
+  it('maps gap_pct === 0 to 平价', () => {
     const rows = buildWatchlistReportRows([makeRow({ gap_pct: 0 })]);
-    expect(rows[0].direction).toBe('低估');
+    expect(rows[0].direction).toBe('平价');
   });
 
   it('carries symbol through correctly', () => {
@@ -98,7 +98,7 @@ describe('buildWatchlistReportRows', () => {
   it('handles null/undefined gap_pct gracefully', () => {
     const rows = buildWatchlistReportRows([makeRow({ gap_pct: null as unknown as number })]);
     expect(rows[0].gapPct).toBe('—');
-    expect(rows[0].direction).toBe('低估');
+    expect(rows[0].direction).toBe('未取得估值');
   });
 });
 
@@ -119,6 +119,14 @@ describe('buildWatchlistReportHtml', () => {
     const html = buildWatchlistReportHtml(sampleRows);
     expect(html).toContain('AAPL');
     expect(html).toContain('MSFT');
+  });
+
+  it('prints Hang Seng values in HKD and shows a zero gap as 平价', () => {
+    const rows = buildWatchlistReportRows([makeRow({ symbol: '^HSI', gap_pct: 0 })]);
+    const html = buildWatchlistReportHtml(rows);
+    expect(html).toContain('HK$150.00');
+    expect(html).toContain('0.0%');
+    expect(html).toContain('平价');
   });
 
   it('contains the symbol count', () => {

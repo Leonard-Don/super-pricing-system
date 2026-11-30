@@ -363,7 +363,7 @@ export default function WorkbenchPage() {
               data-testid="watchlist-empty-notice"
               className="text-[13px] text-[var(--cmd-ink3)]"
             >
-              自选股为空。请先在实时行情页添加标的，再生成报告。
+              自选股列表为空，暂无可导出的标的。
             </p>
           )}
 
