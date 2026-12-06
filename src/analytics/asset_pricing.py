@@ -309,7 +309,9 @@ class AssetPricingEngine:
             y = aligned["stock"] - aligned["rf"]
             X = aligned[["mkt_rf", "smb", "hml", "rmw", "cma"]].values
             X_with_const = np.column_stack([np.ones(len(X)), X])
-            coeffs = np.linalg.lstsq(X_with_const, y.values, rcond=None)[0]
+            coeffs, _, rank, _ = np.linalg.lstsq(X_with_const, y.values, rcond=None)
+            if rank < X_with_const.shape[1]:
+                return {"error": "FF5 因子存在共线性，无法独立估计因子暴露"}
             _, _, r_squared = safe_regression_metrics(y.values, X_with_const, coeffs)
             alpha_annual = coeffs[0] * 252
             stats_meta = ols_statistics(y.values, X_with_const, coeffs)
