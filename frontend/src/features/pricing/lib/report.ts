@@ -187,6 +187,7 @@ export const buildPricingResearchReportHtml = ({
   const gap = (a?.gap_analysis ?? {}) as Record<string, unknown>;
   const valuation = (a?.valuation ?? {}) as Record<string, unknown>;
   const factorModel = (a?.factor_model ?? {}) as Record<string, unknown>;
+  const fiveFactorModel = factorModel.fama_french_five_factor as Record<string, unknown> | undefined;
   const implications = (a?.implications ?? {}) as Record<string, unknown>;
   const drivers = (
     (a?.deviation_drivers as Record<string, unknown>)?.drivers ?? []
@@ -446,7 +447,9 @@ export const buildPricingResearchReportHtml = ({
             <div class="kv-item"><strong>CAPM Alpha</strong>${escapeHtml(formatPercentPoints((factorModel?.capm as Record<string, unknown>)?.alpha_pct, 2))}</div>
             <div class="kv-item"><strong>CAPM Beta</strong>${escapeHtml(formatRatio((factorModel?.capm as Record<string, unknown>)?.beta, 3))}</div>
             <div class="kv-item"><strong>FF3 Alpha</strong>${escapeHtml(formatPercentPoints((factorModel?.fama_french as Record<string, unknown>)?.alpha_pct, 2))}</div>
-            <div class="kv-item"><strong>FF5 Alpha</strong>${escapeHtml(formatPercentPoints((factorModel?.fama_french_five_factor as Record<string, unknown>)?.alpha_pct, 2))}</div>
+            <div class="kv-item"><strong>FF5 Alpha</strong>${escapeHtml(typeof fiveFactorModel?.error === 'string'
+              ? fiveFactorModel.error
+              : formatPercentPoints(fiveFactorModel?.alpha_pct, 2))}</div>
           </div>
         </div>
       </div>

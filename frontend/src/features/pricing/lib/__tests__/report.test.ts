@@ -12,4 +12,14 @@ describe('report', () => {
   it('report html includes the symbol', () => {
     expect(buildPricingResearchReportHtml(sample as Parameters<typeof buildPricingResearchReportHtml>[0])).toContain('AAPL');
   });
+
+  it('reports why FF5 alpha could not be estimated', () => {
+    const reason = 'FF5 因子存在共线性，无法独立估计因子暴露';
+    const html = buildPricingResearchReportHtml({
+      symbol: '600519.SS',
+      analysis: { factor_model: { fama_french_five_factor: { error: reason } } },
+    });
+
+    expect(html).toContain(`<strong>FF5 Alpha</strong>${reason}`);
+  });
 });

@@ -33,6 +33,22 @@ class TestAssetPricingEngine:
             "RF": np.full(days, 0.0002)
         }, index=dates)
 
+    @patch("src.analytics.asset_pricing._fetch_ff5_factors")
+    def test_ff5_rejects_collinear_factor_exposures(self, fetch_factors):
+        from src.analytics.asset_pricing import AssetPricingEngine
+
+        factors = self._make_mock_ff_factors(days=120)
+        factors["RMW"] = factors["Mkt-RF"].rolling(5, min_periods=1).mean()
+        factors["CMA"] = -0.25 / 0.35 * factors["RMW"]
+        fetch_factors.return_value = factors
+        engine = AssetPricingEngine()
+
+        result = engine._run_ff5(self._make_mock_returns(days=120), "1y", "CN")
+
+        assert "共线性" in result["error"]
+        assert "factor_loadings" not in result
+        assert "alpha_pct" not in result
+
     @patch("src.analytics.asset_pricing._fetch_ff_factors")
     @patch("src.analytics.asset_pricing._fetch_ff5_factors")
     @patch("src.data.data_manager.DataManager.get_historical_data")
