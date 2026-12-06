@@ -5,7 +5,7 @@
 import pandas as pd
 import numpy as np
 import logging
-from typing import Optional, Tuple
+from typing import Tuple
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -130,23 +130,6 @@ def resample_data(data: pd.DataFrame, frequency: str = "D") -> pd.DataFrame:
     available_rules = {k: v for k, v in agg_rules.items() if k in data.columns}
 
     return data.resample(frequency).agg(available_rules).dropna()
-
-
-def setup_logging(level: str = "INFO", log_file: Optional[str] = None) -> None:
-    """设置日志配置 - 已弃用，请使用 src.utils.config.setup_logging"""
-    import warnings
-
-    warnings.warn(
-        "helpers.setup_logging is deprecated, "
-        "use src.utils.config.setup_logging instead",
-        DeprecationWarning,
-        stacklevel=2,
-    )
-
-    # 导入统一的日志配置
-    from .config import setup_logging as config_setup_logging
-
-    config_setup_logging(level)
 
 
 def validate_ohlcv_data(data: pd.DataFrame) -> bool:
