@@ -112,18 +112,25 @@ class ValuationModel:
         Returns:
             包含 DCF、可比估值和综合公允价值的字典
         """
+        return self._analyze(symbol, overrides, include_sensitivity=False)
+
+    def _analyze(
+        self, symbol: str, overrides: Optional[Dict[str, Any]], *, include_sensitivity: bool,
+    ) -> Dict[str, Any]:
         symbol = normalize_pricing_symbol(symbol)
         try:
             fundamentals = self._cached_fundamentals(symbol)
 
             if "error" in fundamentals:
-                return self._empty_result(f"基本面数据获取失败: {fundamentals['error']}")
+                reason = f"基本面数据获取失败: {fundamentals['error']}"
+                return {"symbol": symbol, "error": reason} if include_sensitivity else self._empty_result(reason)
 
             market = _detect_market(symbol)
             price_info = resolve_current_price(self.data_manager, symbol, fundamentals, logger)
             current_price = price_info.get("price", 0)
             if current_price <= 0:
-                return self._empty_result("无法获取当前价格")
+                reason = "无法获取当前价格"
+                return {"symbol": symbol, "error": reason} if include_sensitivity else self._empty_result(reason)
 
             # DCF 估值
             dcf_result = self._dcf_valuation(fundamentals, current_price, overrides=overrides, market=market)
@@ -138,7 +145,7 @@ class ValuationModel:
             # 估值判断
             valuation_status = self._assess_valuation_status(current_price, fair_value)
 
-            return {
+            valuation = {
                 "symbol": symbol,
                 "company_name": fundamentals.get("company_name", ""),
                 "sector": fundamentals.get("sector", ""),
@@ -153,10 +160,32 @@ class ValuationModel:
                 "valuation_status": valuation_status,
                 "summary": self._generate_summary(current_price, fair_value, valuation_status, symbol)
             }
+            if not include_sensitivity:
+                return valuation
+
+            anchor = dcf_result.get("sensitivity_anchor")
+            if not anchor:
+                return {"symbol": symbol, "error": dcf_result.get("error", "DCF 估值不可用")}
+
+            def evaluate_case(case_overrides: Dict[str, Any]) -> float | None:
+                case_dcf = self._dcf_valuation(fundamentals, current_price, overrides=case_overrides, market=market)
+                return self._composite_valuation(case_dcf, comparable_result, overrides=case_overrides).get("mid")
+
+            return {
+                "symbol": symbol,
+                "base": valuation,
+                "applied_overrides": valuation["analysis_overrides"],
+                "sensitivity_matrix": build_sensitivity_matrix(
+                    overrides=overrides,
+                    anchor=anchor,
+                    evaluate_case=evaluate_case,
+                    base_fair_value=fair_value["mid"],
+                ),
+            }
 
         except Exception as e:
             logger.error(f"估值分析出错 {symbol}: {e}", exc_info=True)
-            return self._empty_result(str(e))
+            return {"symbol": symbol, "error": str(e)} if include_sensitivity else self._empty_result(str(e))
 
     def _dcf_valuation(self, fundamentals: Dict, current_price: float, overrides: Optional[Dict[str, Any]] = None, market: str = "US") -> Dict[str, Any]:
         """
@@ -287,12 +316,7 @@ class ValuationModel:
                     "capex_ratio": round(float(capex_ratio), 4),
                     "working_capital_intensity": round(float(working_capital_intensity), 4),
                 },
-                "sensitivity_anchor": {
-                    "wacc": round(base_wacc, 4),
-                    "initial_growth": round(base_growth, 4),
-                    "terminal_growth": round(base_terminal_growth, 4),
-                    "fcf_margin": round(base_fcf_margin, 2),
-                },
+                "sensitivity_anchor": base_case["assumptions"],
             }
 
         except Exception as e:
@@ -488,27 +512,7 @@ class ValuationModel:
         }
 
     def build_sensitivity_analysis(self, symbol: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        symbol = normalize_pricing_symbol(symbol)
-        valuation = self.analyze(symbol, overrides=overrides)
-        dcf = valuation.get("dcf", {}) or {}
-        anchor = dcf.get("sensitivity_anchor", {}) or {}
-        if "error" in dcf or not anchor:
-            return {
-                "symbol": symbol,
-                "error": dcf.get("error", "DCF 估值不可用"),
-            }
-
-        return {
-            "symbol": symbol,
-            "base": valuation,
-            "applied_overrides": valuation.get("analysis_overrides", {}),
-            "sensitivity_matrix": build_sensitivity_matrix(
-                symbol=symbol,
-                overrides=overrides,
-                anchor=anchor,
-                analyze_fn=self.analyze,
-            ),
-        }
+        return self._analyze(symbol, overrides, include_sensitivity=True)
 
     def _assess_valuation_status(self, current_price: float, fair_value: Dict) -> Dict[str, Any]:
         """评估估值状态"""

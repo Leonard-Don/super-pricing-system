@@ -33,6 +33,22 @@ class TestAssetPricingEngine:
             "RF": np.full(days, 0.0002)
         }, index=dates)
 
+    @patch("src.analytics.asset_pricing._fetch_ff_factors")
+    def test_capm_and_ff3_reject_unidentified_exposures(self, fetch_factors):
+        from src.analytics.asset_pricing import AssetPricingEngine
+
+        factors = self._make_mock_ff_factors()
+        returns = self._make_mock_returns()
+        engine = AssetPricingEngine()
+        fetch_factors.return_value = factors
+
+        factors["SMB"] = factors["Mkt-RF"] * 0.5
+        assert "共线性" in engine._run_ff3(returns, "1y")["error"]
+        assert "beta" in engine._run_capm(returns, "1y")
+
+        factors["Mkt-RF"] = 0.001
+        assert "无法估计 Beta" in engine._run_capm(returns, "1y")["error"]
+
     @patch("src.analytics.asset_pricing._fetch_ff5_factors")
     def test_ff5_rejects_collinear_factor_exposures(self, fetch_factors):
         from src.analytics.asset_pricing import AssetPricingEngine
@@ -76,6 +92,9 @@ class TestAssetPricingEngine:
 
         engine = AssetPricingEngine()
         result = engine.analyze("TEST", "1y")
+
+        mock_ff.assert_called_once_with("1y", market="US")
+        mock_ff5.assert_called_once_with("1y", market="US")
 
         # 验证结构
         assert "capm" in result
@@ -456,6 +475,28 @@ class TestValuationModel:
             assert base_case["intrinsic_value"] == dcf["intrinsic_value"]
             assert result["monte_carlo"]["sample_count"] > 0
             assert result["monte_carlo"]["p10"] <= result["monte_carlo"]["p50"] <= result["monte_carlo"]["p90"]
+
+    def test_sensitivity_matrix_uses_effective_wacc_and_skips_infeasible_rates(self, monkeypatch):
+        from src.analytics.valuation_model import ValuationModel
+
+        model = ValuationModel()
+        fundamentals = self._mock_fundamentals()
+        monkeypatch.setattr(model.data_manager, "get_fundamental_data", lambda _: fundamentals)
+        price = MagicMock(return_value={"price": 180})
+        comparable = MagicMock(return_value={})
+        monkeypatch.setattr(model.data_manager, "get_latest_price", price)
+        monkeypatch.setattr(model, "_comparable_valuation", comparable)
+
+        result = model.build_sensitivity_analysis("TEST", overrides={"wacc": 0.05, "terminal_growth": 0.05})
+        price.assert_called_once_with("TEST")
+        comparable.assert_called_once()
+        base = result["base"]
+        assert base["dcf"]["assumptions"]["wacc"] == 0.07
+        cases = result["sensitivity_matrix"][1]["cases"]
+        assert [case["wacc"] for case in cases] == [0.06, 0.07, 0.08]
+        assert cases[0]["fair_value"] is None
+        assert cases[1]["fair_value"] == base["fair_value"]["mid"]
+        assert 0 < cases[2]["fair_value"] < cases[1]["fair_value"]
 
     def test_composite_valuation_uses_scenario_and_multiple_dispersion_for_range(self):
         """测试综合估值区间优先使用情景与倍数分布，而不是固定 ±15%"""

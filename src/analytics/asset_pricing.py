@@ -118,18 +118,15 @@ class AssetPricingEngine:
 
             stock_returns = stock_data["close"].pct_change().dropna()
 
-            # CAPM 分析
-            capm_result = self._run_capm(stock_returns, period, market)
-
-            # Fama-French 三因子分析
-            ff3_result = self._run_ff3(stock_returns, period, market)
-            ff5_result = self._run_ff5(stock_returns, period, market)
-
             ff_factors = _fetch_ff_factors(period, market=market)
+            ff5_factors = _fetch_ff5_factors(period, market=market)
+            capm_result = self._run_capm(stock_returns, period, market, ff=ff_factors)
+            ff3_result = self._run_ff3(stock_returns, period, market, ff=ff_factors)
+            ff5_result = self._run_ff5(stock_returns, period, market, ff=ff5_factors)
             # 因子归因
             attribution = self._factor_attribution(capm_result, ff3_result, ff_factors)
             factor_source = factor_source_meta(ff_factors)
-            ff5_source = factor_source_meta(_fetch_ff5_factors(period, market=market))
+            ff5_source = factor_source_meta(ff5_factors)
 
             return {
                 "symbol": symbol,
@@ -149,13 +146,16 @@ class AssetPricingEngine:
             logger.error(f"因子模型分析出错 {symbol}: {e}", exc_info=True)
             return empty_asset_pricing_result(str(e))
 
-    def _run_capm(self, stock_returns: pd.Series, period: str, market: str = "US") -> Dict[str, Any]:
+    def _run_capm(
+        self, stock_returns: pd.Series, period: str, market: str = "US", *, ff: pd.DataFrame | None = None,
+    ) -> Dict[str, Any]:
         """CAPM 回归: R_i - R_f = alpha + beta * (R_m - R_f) + epsilon
 
         ``market`` 决定 Mkt-RF 因子来源（A 股沪深300 / 美股 S&P 500）。
         """
         try:
-            ff = _fetch_ff_factors(period, market=market)
+            if ff is None:
+                ff = _fetch_ff_factors(period, market=market)
             if ff.empty:
                 source = "沪深300代理" if market == "CN" else "Kenneth French 或 S&P 500 代理"
                 return {"error": f"缺少{source}的市场收益和无风险利率，无法运行 CAPM"}
@@ -175,7 +175,9 @@ class AssetPricingEngine:
 
             # OLS 回归
             X_with_const = np.column_stack([np.ones(len(X)), X.values])
-            coeffs = np.linalg.lstsq(X_with_const, y.values, rcond=None)[0]
+            coeffs, _, rank, _ = np.linalg.lstsq(X_with_const, y.values, rcond=None)
+            if rank < X_with_const.shape[1]:
+                return {"error": "CAPM 市场因子缺少独立变化，无法估计 Beta"}
             alpha_daily = coeffs[0]
             beta = coeffs[1]
 
@@ -214,13 +216,16 @@ class AssetPricingEngine:
             logger.error(f"CAPM 分析出错: {e}")
             return {"error": str(e)}
 
-    def _run_ff3(self, stock_returns: pd.Series, period: str, market: str = "US") -> Dict[str, Any]:
+    def _run_ff3(
+        self, stock_returns: pd.Series, period: str, market: str = "US", *, ff: pd.DataFrame | None = None,
+    ) -> Dict[str, Any]:
         """Fama-French 三因子回归: R_i - R_f = α + β1*(Mkt-RF) + β2*SMB + β3*HML + ε
 
         ``market`` 决定因子来源（A 股沪深300 代理 / 美股 Kenneth French）。
         """
         try:
-            ff = _fetch_ff_factors(period, market=market)
+            if ff is None:
+                ff = _fetch_ff_factors(period, market=market)
             if ff.empty:
                 source = "沪深300代理" if market == "CN" else "Kenneth French 或 S&P 500 代理"
                 return {"error": f"缺少{source}的市场、规模和价值因子，无法运行 FF3"}
@@ -240,7 +245,9 @@ class AssetPricingEngine:
             X = aligned[["mkt_rf", "smb", "hml"]].values
             X_with_const = np.column_stack([np.ones(len(X)), X])
 
-            coeffs = np.linalg.lstsq(X_with_const, y.values, rcond=None)[0]
+            coeffs, _, rank, _ = np.linalg.lstsq(X_with_const, y.values, rcond=None)
+            if rank < X_with_const.shape[1]:
+                return {"error": "FF3 因子存在共线性，无法独立估计因子暴露"}
 
             alpha_daily = coeffs[0]
             beta_mkt = coeffs[1]
@@ -283,13 +290,16 @@ class AssetPricingEngine:
             logger.error(f"FF3 分析出错: {e}")
             return {"error": str(e)}
 
-    def _run_ff5(self, stock_returns: pd.Series, period: str, market: str = "US") -> Dict[str, Any]:
+    def _run_ff5(
+        self, stock_returns: pd.Series, period: str, market: str = "US", *, ff: pd.DataFrame | None = None,
+    ) -> Dict[str, Any]:
         """Fama-French 五因子回归。
 
         ``market`` 决定因子来源（A 股沪深300 代理 / 美股 Kenneth French）。
         """
         try:
-            ff = _fetch_ff5_factors(period, market=market)
+            if ff is None:
+                ff = _fetch_ff5_factors(period, market=market)
             if ff.empty:
                 return {"error": "无法获取FF5因子数据"}
 
