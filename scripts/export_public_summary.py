@@ -33,6 +33,7 @@ import logging
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -830,7 +831,8 @@ def build_public_summary(
     version_path:
         Source-codebase version file (defaults to repo ``VERSION``).
     generated_at:
-        Override for the ``generated_at`` field. Defaults to current UTC.
+        Export timestamp shared by the public summary, briefing and delta.
+        Defaults to current UTC.
         Tests pass a fixed value for deterministic assertions.
     include_components_health:
         Whether to call into ``src.data.alternative.health_manifest`` for the
@@ -851,9 +853,10 @@ def build_public_summary(
         providers[provider] = distiller(snapshot)
         raw_snapshots[provider] = snapshot
 
+    export_time = generated_at or _now_utc_iso()
     payload: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
-        "generated_at": generated_at or _now_utc_iso(),
+        "generated_at": export_time,
         "source_codebase_version": _read_version(version_path),
         "providers": dict(sorted(providers.items())),
     }
@@ -894,23 +897,9 @@ def build_public_summary(
     # private.
     if raw_snapshots:
         try:
-            payload["macro_briefing"] = _build_macro_briefing(raw_snapshots)
+            payload.update(_build_macro_briefing_sections(raw_snapshots, export_time))
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("Skipping macro_briefing: %s", exc)
-
-    # Macro briefing day-over-day delta — Phase F5.1. The export script
-    # has no historical snapshot store (the live endpoint relies on the
-    # narrative + composite archives), so this surface degrades to a
-    # ``has_baseline=False`` stub on the public side. Including it
-    # ensures the public schema stays forward-compatible once a snapshot
-    # archive lands.
-    if raw_snapshots:
-        try:
-            payload["macro_briefing_delta"] = _build_macro_briefing_delta(
-                raw_snapshots
-            )
-        except Exception as exc:  # pragma: no cover - defensive
-            logger.warning("Skipping macro_briefing_delta: %s", exc)
 
     # Cross-archive themes — Phase F6. Reads the three time-series
     # archives (E4 / F4.1 / F5.2) and surfaces industries that appear
@@ -1072,17 +1061,11 @@ def _build_cluster_aware_composite_signals(
     return cluster_aware_composite_signals_to_public_summary(composites)
 
 
-def _build_macro_briefing(
+def _build_macro_briefing_sections(
     raw_snapshots: Dict[str, Dict[str, Any]],
-) -> Dict[str, Any]:
-    """Compose a macro briefing over on-disk snapshots without booting the manager.
-
-    Re-uses the same lightweight duck-typed manager pattern as
-    :func:`_build_composite_signals` so the export script keeps its
-    "no heavy deps required" contract. Returns only the publish-safe
-    distillation (``summary_paragraph`` + ``top_3_themes`` per
-    :func:`macro_briefing_to_public_summary`).
-    """
+    export_time: str,
+) -> Dict[str, Dict[str, Any]]:
+    """Compose once and publish both sections with the export timestamp."""
 
     from src.data.alternative.base_alt_provider import AltDataRecord
     from src.data.alternative.macro_briefing import (
@@ -1116,65 +1099,24 @@ def _build_macro_briefing(
         stub_providers[provider] = _StubProvider(records)
 
     manager = _StubManager(latest_signals, stub_providers)
-    briefing = compose_macro_briefing(manager)
-    return macro_briefing_to_public_summary(briefing)
+    briefing = replace(compose_macro_briefing(manager), generated_at=export_time)
+    sections = {"macro_briefing": macro_briefing_to_public_summary(briefing)}
 
+    try:
+        from src.data.alternative.macro_briefing_delta import (
+            compute_macro_briefing_delta,
+            macro_briefing_delta_to_public_summary,
+        )
 
-def _build_macro_briefing_delta(
-    raw_snapshots: Dict[str, Dict[str, Any]],
-) -> Dict[str, Any]:
-    """Distill a macro briefing day-over-day delta for the public summary.
+        # A single-snapshot export provides only today's briefing.
+        delta = compute_macro_briefing_delta(today_briefing=briefing, yesterday_briefing=None)
+        sections["macro_briefing_delta"] = macro_briefing_delta_to_public_summary(
+            replace(delta, generated_at=export_time)
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.warning("Skipping macro_briefing_delta: %s", exc)
 
-    The export path has no historical snapshot archive (the live
-    endpoint relies on the narrative + composite archives instead), so
-    this helper always emits the ``has_baseline=False`` stub. The
-    public surface remains stable -- consumers can render the
-    ``macro_briefing_delta.summary_delta`` field today and pick up the
-    populated payload automatically once a snapshot archive lands.
-    """
-
-    from src.data.alternative.base_alt_provider import AltDataRecord
-    from src.data.alternative.macro_briefing import compose_macro_briefing
-    from src.data.alternative.macro_briefing_delta import (
-        compute_macro_briefing_delta,
-        macro_briefing_delta_to_public_summary,
-    )
-
-    class _StubProvider:
-        def __init__(self, records: List[Any]):
-            self._history = records
-
-    class _StubManager:
-        def __init__(
-            self,
-            latest_signals: Dict[str, Any],
-            providers: Dict[str, _StubProvider],
-        ):
-            self.latest_signals = latest_signals
-            self.providers = providers
-
-    latest_signals: Dict[str, Any] = {}
-    stub_providers: Dict[str, _StubProvider] = {}
-    for provider, snapshot in raw_snapshots.items():
-        latest_signals[provider] = snapshot.get("signal") or {}
-        records: List[Any] = []
-        for record_payload in snapshot.get("records") or []:
-            try:
-                records.append(AltDataRecord.from_dict(record_payload))
-            except (KeyError, ValueError, TypeError):
-                continue
-        stub_providers[provider] = _StubProvider(records)
-
-    manager = _StubManager(latest_signals, stub_providers)
-    today_briefing = compose_macro_briefing(manager)
-    # Yesterday baseline cannot be reconstructed from a single-snapshot
-    # export run; emit the cold-start stub so downstream consumers see
-    # the canonical "no comparison available" shape.
-    delta = compute_macro_briefing_delta(
-        today_briefing=today_briefing,
-        yesterday_briefing=None,
-    )
-    return macro_briefing_delta_to_public_summary(delta)
+    return sections
 
 
 def _build_cross_archive_themes() -> Dict[str, Any]:

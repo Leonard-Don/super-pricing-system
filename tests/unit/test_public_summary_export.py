@@ -425,6 +425,9 @@ def test_determinism_same_input_same_output(populated_providers_dir, version_fil
     )
     # Same structure.
     assert first == second
+    assert first["macro_briefing"]["generated_at"] == fixed_stamp
+    assert first["macro_briefing_delta"]["generated_at"] == fixed_stamp
+    assert first["macro_briefing_delta"]["today_generated_at"] == fixed_stamp
     # Same serialized bytes when sort_keys + indent are pinned.
     assert json.dumps(first, ensure_ascii=False, indent=2, sort_keys=True) == json.dumps(
         second, ensure_ascii=False, indent=2, sort_keys=True
