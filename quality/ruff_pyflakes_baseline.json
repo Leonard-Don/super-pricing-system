@@ -456,14 +456,6 @@
       "count": 1
     },
     {
-      "key": "src/core/events.py|F401|`typing.Type` imported but unused",
-      "count": 1
-    },
-    {
-      "key": "src/core/events.py|F401|`weakref` imported but unused",
-      "count": 1
-    },
-    {
       "key": "src/settings/base.py|F401|`src.utils.version.APP_VERSION` imported but unused",
       "count": 1
     },

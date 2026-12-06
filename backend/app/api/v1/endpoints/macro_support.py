@@ -2,11 +2,6 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from src.data.alternative import get_alt_data_manager
-from src.data.data_manager import DataManager
-
-_market_data_manager = DataManager()
-
 FACTOR_WEIGHTS = {
     "bureaucratic_friction": 0.86,
     "tech_dilution": 0.78,
@@ -66,23 +61,6 @@ SOURCE_TIER_RULES = [
     ("supply_chain:env_assessment", ("regulatory_filing", 0.86)),
     ("supply_chain:hiring", ("corporate_signal", 0.72)),
 ]
-
-
-def build_macro_context(refresh: bool = False):
-    manager = get_alt_data_manager()
-    snapshot = manager.get_dashboard_snapshot(refresh=refresh)
-    return {
-        "snapshot_timestamp": snapshot.get("snapshot_timestamp"),
-        "snapshot": snapshot,
-        "signals": snapshot.get("signals", {}),
-        "records": manager.get_records(timeframe="45d", limit=200),
-        "market_indicators": _market_data_manager.get_market_indicators(),
-        "provider_status": snapshot.get("providers", {}),
-        "refresh_status": snapshot.get("refresh_status", {}),
-        "data_freshness": snapshot.get("staleness", {}),
-        "provider_health": snapshot.get("provider_health", {}),
-        "source_mode_summary": snapshot.get("source_mode_summary", {}),
-    }
 
 
 def build_macro_trend(current_overview, previous_overview):
