@@ -116,19 +116,28 @@ interface FactorModelCardProps {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const toFin = (value: unknown): number => {
+const finiteMetric = (value: unknown): number | null => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : 0;
+  return Number.isFinite(n) ? n : null;
+};
+
+const formatMetric = (value: unknown, digits: number): string => finiteMetric(value)?.toFixed(digits) ?? '—';
+
+const formatRSquared = (value: unknown): string => {
+  const ratio = finiteMetric(value);
+  return ratio === null ? '—' : `${(ratio * 100).toFixed(1)}%`;
 };
 
 const fmtSignedExposure = (value: unknown): string => {
-  const n = toFin(value);
+  const n = finiteMetric(value);
+  if (n === null) return '—';
   return `${n > 0 ? '+' : ''}${n.toFixed(3)}`;
 };
 
 const fmtPValue = (value: unknown): string => {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 'n/a';
+  const n = finiteMetric(value);
+  if (n === null) return 'n/a';
   if (n > 0 && n < 0.001) return '<0.001';
   return n.toFixed(3);
 };
@@ -151,17 +160,18 @@ interface ExposureItem {
 }
 
 function buildExposureData(ff3: FF3Model): ExposureItem[] {
-  return FF3_META.map((meta) => {
-    const exposure = toFin(ff3.factor_loadings?.[meta.key as keyof FactorLoadings]);
+  return FF3_META.flatMap((meta) => {
+    const exposure = finiteMetric(ff3.factor_loadings?.[meta.key]);
+    if (exposure === null) return [];
     const pValue = ff3.significance?.[`${meta.key}_p_value` as keyof FactorSignificance];
-    const pNum = Number(pValue);
-    return {
+    const pNum = finiteMetric(pValue);
+    return [{
       ...meta,
       exposure,
       pValue,
-      significant: Number.isFinite(pNum) && pNum <= 0.1,
+      significant: pNum !== null && pNum <= 0.1,
       direction: exposure > 0 ? '顺向' : exposure < 0 ? '反向' : '中性',
-    };
+    }];
   });
 }
 
@@ -240,11 +250,11 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
   const factorSource = data.factor_source ?? {};
   const fiveFactorSource = data.five_factor_source ?? {};
 
-  const hasCAPM = !capm.error;
-  const hasFF3 = !ff3.error;
-  const hasFF5 = !ff5.error;
+  const capmAlpha = capm.error ? null : finiteMetric(capm.alpha_pct);
+  const ff3Alpha = ff3.error ? null : finiteMetric(ff3.alpha_pct);
+  const ff5Alpha = ff5.error ? null : finiteMetric(ff5.alpha_pct);
 
-  const exposureData = hasFF3 ? buildExposureData(ff3) : [];
+  const exposureData = ff3Alpha !== null ? buildExposureData(ff3) : [];
   const exposureDomain = symmetricDomain(exposureData);
   const dominant = exposureData.reduce<ExposureItem | undefined>(
     (cur, item) => (Math.abs(item.exposure) > Math.abs(cur?.exposure ?? 0) ? item : cur),
@@ -254,7 +264,7 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
   const attributionRows: { name: string; pct: number }[] = attribution.components
     ? Object.values(attribution.components).map((c) => ({
         name: c.label.replace('贡献', ''),
-        pct: toFin(c.pct),
+        pct: finiteMetric(c.pct) ?? 0,
       }))
     : [];
 
@@ -302,20 +312,20 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
 
         {/* ── CAPM ── */}
         <SectionDivider label="CAPM 模型" />
-        {hasCAPM ? (
+        {capmAlpha !== null ? (
           <>
             <StatGrid
               items={[
                 {
                   label: 'Alpha (年化)',
-                  value: `${toFin(capm.alpha_pct).toFixed(2)}%`,
-                  tone: toFin(capm.alpha_pct) > 0 ? 'pos' : 'neg',
+                  value: `${capmAlpha.toFixed(2)}%`,
+                  tone: capmAlpha > 0 ? 'pos' : 'neg',
                 },
-                { label: 'Beta', value: toFin(capm.beta).toFixed(3) },
-                { label: 'R²', value: `${(toFin(capm.r_squared) * 100).toFixed(1)}%` },
+                { label: 'Beta', value: formatMetric(capm.beta, 3) },
+                { label: 'R²', value: formatRSquared(capm.r_squared) },
                 {
                   label: 'DW',
-                  value: toFin(capm.residual_diagnostics?.durbin_watson).toFixed(2),
+                  value: formatMetric(capm.residual_diagnostics?.durbin_watson, 2),
                 },
               ]}
             />
@@ -330,27 +340,27 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
             )}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{capm.error}</p>
+          <p className="text-xs text-muted-foreground">{capm.error || '暂无 CAPM 结果'}</p>
         )}
 
         {/* ── FF3 ── */}
         <SectionDivider label="Fama-French 三因子" />
-        {hasFF3 ? (
+        {ff3Alpha !== null ? (
           <>
             <StatGrid
               items={[
                 {
                   label: 'FF3 Alpha',
-                  value: `${toFin(ff3.alpha_pct).toFixed(2)}%`,
-                  tone: toFin(ff3.alpha_pct) > 0 ? 'pos' : 'neg',
+                  value: `${ff3Alpha.toFixed(2)}%`,
+                  tone: ff3Alpha > 0 ? 'pos' : 'neg',
                 },
-                { label: '市场 (Mkt-RF)', value: toFin(ff3.factor_loadings?.market).toFixed(3) },
-                { label: '规模 (SMB)', value: toFin(ff3.factor_loadings?.size).toFixed(3) },
-                { label: '价值 (HML)', value: toFin(ff3.factor_loadings?.value).toFixed(3) },
+                { label: '市场 (Mkt-RF)', value: formatMetric(ff3.factor_loadings?.market, 3) },
+                { label: '规模 (SMB)', value: formatMetric(ff3.factor_loadings?.size, 3) },
+                { label: '价值 (HML)', value: formatMetric(ff3.factor_loadings?.value, 3) },
               ]}
             />
             <p className="text-xs text-muted-foreground mt-1">
-              R² = {(toFin(ff3.r_squared) * 100).toFixed(1)}%
+              R² = {formatRSquared(ff3.r_squared)}
             </p>
             {ff3.significance && (
               <TagRow
@@ -377,7 +387,7 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
                       </span>
                     )}
                     <span className="inline-flex items-center rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground font-mono">
-                      R² {(toFin(ff3.r_squared) * 100).toFixed(1)}%
+                      R² {formatRSquared(ff3.r_squared)}
                     </span>
                   </div>
                 </div>
@@ -458,29 +468,29 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
             )}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{ff3.error}</p>
+          <p className="text-xs text-muted-foreground">{ff3.error || '暂无三因子结果'}</p>
         )}
 
         {/* ── FF5 ── */}
         <SectionDivider label="Fama-French 五因子" />
-        {hasFF5 ? (
+        {ff5Alpha !== null ? (
           <>
             <StatGrid
               items={[
                 {
                   label: 'FF5 Alpha',
-                  value: `${toFin(ff5.alpha_pct).toFixed(2)}%`,
-                  tone: toFin(ff5.alpha_pct) > 0 ? 'pos' : 'neg',
+                  value: `${ff5Alpha.toFixed(2)}%`,
+                  tone: ff5Alpha > 0 ? 'pos' : 'neg',
                 },
                 {
                   label: '盈利能力 (RMW)',
-                  value: toFin(ff5.factor_loadings?.profitability).toFixed(3),
+                  value: formatMetric(ff5.factor_loadings?.profitability, 3),
                 },
                 {
                   label: '投资 (CMA)',
-                  value: toFin(ff5.factor_loadings?.investment).toFixed(3),
+                  value: formatMetric(ff5.factor_loadings?.investment, 3),
                 },
-                { label: 'R²', value: `${(toFin(ff5.r_squared) * 100).toFixed(1)}%` },
+                { label: 'R²', value: formatRSquared(ff5.r_squared) },
               ]}
             />
             {ff5.significance && (
@@ -493,7 +503,7 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
             )}
           </>
         ) : (
-          <p className="text-xs text-muted-foreground">{ff5.error}</p>
+          <p className="text-xs text-muted-foreground">{ff5.error || '暂无五因子结果'}</p>
         )}
 
         {/* ── Attribution ── */}
@@ -511,7 +521,7 @@ export function FactorModelCard({ data }: FactorModelCardProps): React.JSX.Eleme
                   <YAxis tick={{ fill: CHART_TICK_COLOR, fontSize: 11 }} />
                   <RechartsTooltip
                     content={<GlassTooltip />}
-                    formatter={(v: unknown) => [`${toFin(v).toFixed(2)}%`, '贡献']}
+                    formatter={(v: unknown) => [`${(finiteMetric(v) ?? 0).toFixed(2)}%`, '贡献']}
                   />
                   <Bar dataKey="pct" radius={[6, 6, 0, 0]} isAnimationActive={false}>
                     {attributionRows.map((item) => (

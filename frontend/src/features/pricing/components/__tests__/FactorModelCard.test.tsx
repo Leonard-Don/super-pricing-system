@@ -57,4 +57,26 @@ describe('FactorModelCard', () => {
     const { container } = render(<FactorModelCard data={null} />);
     expect(container.firstChild).toBeNull();
   });
+
+  it('shows which factor models were unavailable in a saved result', () => {
+    render(<FactorModelCard data={{
+      capm: {},
+      fama_french: { error: '三因子样本不足' },
+    }} />);
+    expect(screen.getByText('暂无 CAPM 结果')).toBeInTheDocument();
+    expect(screen.getByText('三因子样本不足')).toBeInTheDocument();
+    expect(screen.getByText('暂无五因子结果')).toBeInTheDocument();
+    expect(screen.queryByText('FF5 Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ff3-exposure-chart')).not.toBeInTheDocument();
+  });
+
+  it('retains estimated zeros and marks a missing loading as unavailable', () => {
+    render(<FactorModelCard data={{ fama_french_five_factor: {
+      alpha_pct: 0,
+      factor_loadings: { investment: 0 },
+    } }} />);
+    expect(screen.getByText('FF5 Alpha').parentElement).toHaveTextContent('0.00%');
+    expect(screen.getByText('投资 (CMA)').parentElement).toHaveTextContent('0.000');
+    expect(screen.getByText('盈利能力 (RMW)').parentElement).toHaveTextContent('—');
+  });
 });
