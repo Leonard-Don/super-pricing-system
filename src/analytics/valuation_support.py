@@ -14,6 +14,9 @@ import numpy as np
 import pandas as pd
 
 
+MIN_DCF_DISCOUNT_SPREAD = 0.02
+
+
 def first_present_float(mapping: dict[str, Any], *keys: str, default: float) -> float:
     """Return the first explicitly provided numeric field, preserving zero values."""
     for key in keys:
@@ -108,8 +111,8 @@ def run_dcf_case(
     """Run a single DCF scenario with its own growth, discount and cash conversion assumptions."""
     revenue = float(revenue_base)
     fcf = float(normalized_fcf) * float(scenario["fcf_margin"])
-    wacc = max(float(scenario["wacc"]), float(scenario["terminal_growth"]) + 0.02)
-    terminal_growth = min(float(scenario["terminal_growth"]), wacc - 0.02)
+    terminal_growth = float(scenario["terminal_growth"])
+    wacc = max(float(scenario["wacc"]), terminal_growth + MIN_DCF_DISCOUNT_SPREAD)
     initial_growth = float(scenario["initial_growth"])
     capex_ratio = float(equity_bridge.get("capex_ratio") or 0.04)
     wc_intensity = first_present_float(equity_bridge, "working_capital_intensity", default=0.03)
@@ -352,13 +355,14 @@ def benchmark_warnings(benchmark: Dict[str, Any]) -> list[str]:
 
 def build_sensitivity_matrix(
     *,
-    symbol: str,
     overrides: Optional[Dict[str, Any]],
     anchor: Dict[str, Any],
-    analyze_fn: Callable[[str, Optional[Dict[str, Any]]], Dict[str, Any]],
+    evaluate_case: Callable[[Dict[str, Any]], float | None],
+    base_fair_value: float | None,
 ) -> list[Dict[str, Any]]:
     wacc_anchor = float(anchor.get("wacc") or 0)
     growth_anchor = float(anchor.get("initial_growth") or 0)
+    min_wacc = round(float(anchor["terminal_growth"]) + MIN_DCF_DISCOUNT_SPREAD, 4)
     matrix = []
     for growth_shift in (-0.02, 0.0, 0.02):
         row = {
@@ -366,17 +370,19 @@ def build_sensitivity_matrix(
             "cases": [],
         }
         for wacc_shift in (-0.01, 0.0, 0.01):
-            case = analyze_fn(
-                symbol,
-                overrides={
+            wacc = round(wacc_anchor + wacc_shift, 4)
+            fair_value = None
+            if wacc_shift == growth_shift == 0.0:
+                fair_value = base_fair_value
+            elif wacc >= min_wacc:
+                fair_value = evaluate_case({
                     **(overrides or {}),
-                    "wacc": round(wacc_anchor + wacc_shift, 4),
-                    "initial_growth": round(growth_anchor + growth_shift, 4),
-                },
-            )
+                    "wacc": wacc,
+                    "initial_growth": row["growth"],
+                })
             row["cases"].append({
-                "wacc": round(wacc_anchor + wacc_shift, 4),
-                "fair_value": case.get("fair_value", {}).get("mid"),
+                "wacc": wacc,
+                "fair_value": fair_value,
             })
         matrix.append(row)
     return matrix
