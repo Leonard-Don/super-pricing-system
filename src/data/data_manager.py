@@ -38,9 +38,9 @@ def _log_provider_summary_once(provider_names):
 class DataManager:
     """
     Enhanced data manager for fetching and processing market data
-    
+
     支持多数据源（Yahoo Finance、Alpha Vantage、Twelve Data）和故障转移
-    
+
     Args:
         cache_size: 缓存大小
         data_source_config: 数据源配置
@@ -48,7 +48,7 @@ class DataManager:
     """
 
     def __init__(
-        self, 
+        self,
         cache_size: int = 100,
         data_source_config: Dict[str, Any] = None,
         use_provider_factory: bool = True
@@ -56,7 +56,7 @@ class DataManager:
         # 使用统一的CacheManager，仅内存模式 (因为DataFrame不适合JSON序列化)
         self.cache = CacheManager(
             max_memory_items=cache_size,
-            use_disk=False, 
+            use_disk=False,
             default_ttl=3600  # 1 hour default
         )
         self.cache_size = cache_size
@@ -64,7 +64,7 @@ class DataManager:
         self._cache_key_template = "{symbol}_{start_date}_{end_date}_{interval}"
         self._inflight_requests: Dict[str, threading.Event] = {}
         self._inflight_lock = threading.RLock()
-        
+
         # 多数据源支持
         self.use_provider_factory = use_provider_factory
         if use_provider_factory:
@@ -73,14 +73,14 @@ class DataManager:
         else:
             self.provider_factory = None
         self.alt_data_manager = AltDataManager(data_source_config or {})
-    
+
     def set_data_source(self, source: str) -> bool:
         """
         设置默认数据源
-        
+
         Args:
             source: 数据源名称 ('yahoo', 'alphavantage', 'twelvedata')
-            
+
         Returns:
             是否设置成功
         """
@@ -89,13 +89,13 @@ class DataManager:
             logger.info(f"Default data source set to: {source}")
             return True
         return False
-    
+
     def get_available_sources(self) -> List[Dict[str, Any]]:
         """获取所有可用的数据源信息"""
         if self.provider_factory:
             return self.provider_factory.get_available_providers()
         return [{"name": "yahoo", "is_available": True}]
-    
+
     def check_sources_status(self) -> Dict[str, bool]:
         """检查所有数据源的可用性"""
         if self.provider_factory:
@@ -501,12 +501,12 @@ class DataManager:
             Dictionary with symbol as key and DataFrame as value
         """
         from concurrent.futures import as_completed
-        
+
         data = {}
-        
+
         # 限制并发数量，避免过多请求
         max_workers = min(len(symbols), 10)
-        
+
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             # 提交所有任务
             future_to_symbol = {
@@ -515,7 +515,7 @@ class DataManager:
                 ): symbol
                 for symbol in symbols
             }
-            
+
             # 收集结果
             for future in as_completed(future_to_symbol):
                 symbol = future_to_symbol[future]
@@ -552,6 +552,7 @@ class DataManager:
                 "market_cap": info.get("marketCap", 0),
                 "pe_ratio": info.get("trailingPE", 0),
                 "timestamp": datetime.now().isoformat(),
+                "market_time": info.get("regularMarketTime"),
             }
         except Exception as e:
             logger.error(f"Error getting latest price for {symbol}: {e}")
@@ -1077,12 +1078,12 @@ class DataManager:
     ) -> pd.DataFrame:
         """
         获取增量数据更新（只获取新数据）
-        
+
         Args:
             symbol: 股票代码
             last_date: 上次更新的最后日期，如果为None则获取最近30天
             interval: 数据间隔
-            
+
         Returns:
             新增的数据
         """
@@ -1092,14 +1093,14 @@ class DataManager:
         else:
             # 从上次日期的下一天开始
             start_date = last_date + timedelta(days=1)
-        
+
         end_date = datetime.now()
-        
+
         # 如果开始日期已经是今天或之后，没有新数据
         if start_date.date() >= end_date.date():
             logger.debug(f"No new data needed for {symbol}")
             return pd.DataFrame()
-        
+
         return self.get_historical_data(symbol, start_date, end_date, interval)
 
     def update_cached_data(
@@ -1109,20 +1110,20 @@ class DataManager:
     ) -> pd.DataFrame:
         """
         智能更新缓存数据（只追加新数据）
-        
+
         Args:
             symbol: 股票代码
             interval: 数据间隔
-            
+
         Returns:
             更新后的完整数据
         """
         # 构建缓存键
         cache_key = f"{symbol}_incremental_{interval}"
-        
+
         # 获取现有缓存数据
         existing_data = self.cache.get(cache_key)
-        
+
         if existing_data is not None and not existing_data.empty:
             # 获取最后日期
             last_date = existing_data.index[-1]
@@ -1130,17 +1131,17 @@ class DataManager:
                 last_date = datetime.fromisoformat(last_date)
             elif hasattr(last_date, 'to_pydatetime'):
                 last_date = last_date.to_pydatetime()
-            
+
             # 获取增量数据
             new_data = self.get_incremental_update(symbol, last_date, interval)
-            
+
             if not new_data.empty:
                 # 合并数据
                 updated_data = pd.concat([existing_data, new_data])
                 # 去重（按日期）
                 updated_data = updated_data[~updated_data.index.duplicated(keep='last')]
                 updated_data = updated_data.sort_index()
-                
+
                 # 更新缓存
                 self.cache.set(cache_key, updated_data)
                 logger.info(f"Updated cache for {symbol}: added {len(new_data)} rows")
@@ -1156,52 +1157,52 @@ class DataManager:
     def calculate_technical_indicators(self, data: pd.DataFrame) -> pd.DataFrame:
         """
         计算常用技术指标
-        
+
         Args:
             data: 包含 OHLCV 数据的 DataFrame (列名应为小写)
-            
+
         Returns:
             包含技术指标的 DataFrame
         """
         if data.empty:
             return data
-            
+
         df = data.copy()
         # 确保列名为小写以增加兼容性
         df.columns = df.columns.str.lower()
-        
+
         # 提取收盘价
         if 'close' not in df.columns:
             logger.warning("Data must contain 'close' column to calculate indicators")
             return df
-            
+
         close = df['close']
-        
+
         # 1. 移动平均线 (SMA)
         df['sma_20'] = close.rolling(window=20).mean()
         df['sma_50'] = close.rolling(window=50).mean()
-        
+
         # 2. 相对强弱指数 (RSI)
         delta = close.diff()
         gain = (delta.where(delta > 0, 0)).rolling(window=14).mean()
         loss = (-delta.where(delta < 0, 0)).rolling(window=14).mean()
         rs = gain / loss
         df['rsi'] = 100 - (100 / (1 + rs))
-        
+
         # 3. 指数平滑异同移动平均线 (MACD)
         exp1 = close.ewm(span=12, adjust=False).mean()
         exp2 = close.ewm(span=26, adjust=False).mean()
         df['macd'] = exp1 - exp2
         df['macd_signal'] = df['macd'].ewm(span=9, adjust=False).mean()
         df['macd_hist'] = df['macd'] - df['macd_signal']
-        
+
         # 4. 布林带 (Bollinger Bands)
         sma = close.rolling(window=20).mean()
         std = close.rolling(window=20).std()
         df['bb_upper'] = sma + (std * 2)
         df['bb_lower'] = sma - (std * 2)
         df['bb_middle'] = sma
-        
+
         return df
 
     def get_alt_signals(

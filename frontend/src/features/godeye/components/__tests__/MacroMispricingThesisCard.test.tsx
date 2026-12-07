@@ -2,9 +2,8 @@
 // MacroMispricingThesisCard tests — TDD: write first, run → fail, implement → pass
 // ---------------------------------------------------------------------------
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MacroMispricingThesisCard } from '../MacroMispricingThesisCard';
 
 const minimalData = {
@@ -119,18 +118,9 @@ describe('MacroMispricingThesisCard', () => {
     expect(screen.getByText('分批建仓')).toBeDefined();
   });
 
-  it('renders 打开跨市场草案 button even when onOpenDraft not provided', () => {
+  it('omits the unavailable draft action', () => {
     render(<MacroMispricingThesisCard data={minimalData} />);
-    expect(screen.getByText('打开跨市场草案')).toBeDefined();
-  });
-
-  it('calls onOpenDraft when button is clicked', async () => {
-    const onOpenDraft = vi.fn();
-    render(<MacroMispricingThesisCard data={minimalData} onOpenDraft={onOpenDraft} />);
-    await userEvent.click(screen.getByText('打开跨市场草案'));
-    // P3 deferred: onOpenDraft prop is passed through but not necessarily called
-    // The button must render and be clickable
-    expect(screen.getByText('打开跨市场草案')).toBeDefined();
+    expect(screen.queryByText('打开跨市场草案')).toBeNull();
   });
 
   it('renders without trade legs section when trade_legs is empty', () => {

@@ -36,7 +36,13 @@ def resolve_current_price(data_manager: Any, symbol: str, fundamentals: Dict[str
         if "error" not in latest:
             latest_price = float(latest.get("price") or 0)
             if latest_price > 0:
-                return {"price": latest_price, "source": "live"}
+                market_time = latest.get("market_time")
+                price_as_of = pd.to_datetime(market_time, unit="s", utc=True, errors="coerce")
+                return {
+                    "price": latest_price,
+                    "source": "live",
+                    "as_of": price_as_of.isoformat() if pd.notna(price_as_of) else None,
+                }
     except Exception:
         logger.debug("Latest price lookup failed for %s", symbol, exc_info=True)
 
@@ -54,7 +60,11 @@ def resolve_current_price(data_manager: Any, symbol: str, fundamentals: Dict[str
         if not recent_data.empty and "close" in recent_data.columns:
             close_series = recent_data["close"].dropna()
             if not close_series.empty:
-                return {"price": float(close_series.iloc[-1]), "source": "historical_close"}
+                return {
+                    "price": float(close_series.iloc[-1]),
+                    "source": "historical_close",
+                    "as_of": pd.Timestamp(close_series.index[-1]).date().isoformat(),
+                }
     except Exception:
         logger.debug("Historical close fallback failed for %s", symbol, exc_info=True)
 

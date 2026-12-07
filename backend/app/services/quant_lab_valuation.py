@@ -189,13 +189,23 @@ class QuantLabValuationService:
     ) -> List[Dict[str, Any]]:
         filepath = self._storage_root / "valuation_history" / f"{symbol}.json"
         filepath.parent.mkdir(parents=True, exist_ok=True)
+        valuation = analysis.get("valuation") or {}
+        assumptions = (valuation.get("dcf") or {}).get("assumptions") or {}
         entry = {
             "timestamp": _utcnow_iso(),
             "period": period,
             "fair_value": ensemble.get("fair_value"),
             "gap_pct": ensemble.get("gap_pct"),
-            "market_price": ((analysis.get("valuation") or {}).get("current_price")),
+            "market_price": valuation.get("current_price"),
             "confidence_interval": ensemble.get("confidence_interval"),
+            "price_source": valuation.get("current_price_source"),
+            "price_as_of": valuation.get("current_price_as_of"),
+            "fundamentals_report_date": valuation.get("fundamentals_report_date"),
+            "dcf_assumptions": {
+                key: _safe_float(assumptions.get(key), None)
+                for key in ("wacc", "initial_growth", "terminal_growth")
+            },
+            "models": ensemble.get("models", []),
         }
         # Guard the read-modify-write so concurrent threadpool calls can't lose updates.
         with self._lock:
@@ -212,7 +222,7 @@ class QuantLabValuationService:
                         entries.setdefault((row.get("timestamp"), row.get("period")), row)
                 history = sorted(entries.values(), key=lambda row: row.get("timestamp") or "", reverse=True)
             payload = [entry, *history][:60]
-            self._write_store(filepath, payload)
+            self._write_store(filepath, _json_ready(payload))
         return payload[:30]
 
     def _build_peer_matrix(self, symbol: str, requested_peers: List[str], peer_limit: int) -> Dict[str, Any]:

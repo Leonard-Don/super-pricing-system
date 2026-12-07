@@ -39,7 +39,13 @@ def test_analyze_valuation_lab_builds_history_and_peer_matrix(monkeypatch, tmp_p
             "valuation": {
                 "current_price": 110.0,
                 "fair_value": {"mid": 100.0},
-                "dcf": {"intrinsic_value": 120.0},
+                "dcf": {
+                    "intrinsic_value": 120.0,
+                    "assumptions": {"wacc": 0.08, "initial_growth": 0.05, "terminal_growth": 0.02},
+                },
+                "current_price_source": "historical_close",
+                "current_price_as_of": "2025-06-01",
+                "fundamentals_report_date": "2025-03-31",
                 "monte_carlo": {"p10": 90.0, "p50": 105.0, "p90": 130.0},
             }
         },
@@ -112,6 +118,14 @@ def test_analyze_valuation_lab_builds_history_and_peer_matrix(monkeypatch, tmp_p
 
     assert persisted_history[0]["fair_value"] == 110.0
     assert persisted_history[0]["period"] == "1y"
+    assert persisted_history[0]["price_as_of"] == "2025-06-01"
+    assert persisted_history[0]["fundamentals_report_date"] == "2025-03-31"
+    assert persisted_history[0]["dcf_assumptions"] == {
+        "wacc": 0.08,
+        "initial_growth": 0.05,
+        "terminal_growth": 0.02,
+    }
+    assert persisted_history[0]["models"] == result["ensemble_valuation"]["models"]
 
 
 def test_analyze_valuation_lab_prefers_lightweight_valuation_engine(monkeypatch, tmp_path):

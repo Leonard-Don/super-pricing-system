@@ -30,9 +30,19 @@ export interface EnsembleValuation {
 
 export interface ValuationHistoryRow {
   timestamp: string;
-  fair_value: number;
-  market_price: number;
-  gap_pct: number;
+  period?: string;
+  fair_value: number | null;
+  market_price: number | null;
+  gap_pct: number | null;
+  price_source?: string | null;
+  price_as_of?: string | null;
+  fundamentals_report_date?: string | null;
+  dcf_assumptions?: {
+    wacc: number | null;
+    initial_growth: number | null;
+    terminal_growth: number | null;
+  };
+  models?: ValuationModel[];
 }
 
 export interface PeerRow {

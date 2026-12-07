@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 // ---------------------------------------------------------------------------
@@ -187,6 +187,34 @@ describe('ValuationLabPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/服务器错误|估值失败/)).toBeInTheDocument();
     });
+  });
+
+  it('compares selected snapshots and leaves legacy assumptions unavailable', async () => {
+    const legacy = MINIMAL_RESULT.valuation_history[0];
+    const prior = {
+      ...legacy,
+      timestamp: '2025-07-01T10:00:00Z',
+      dcf_assumptions: { wacc: 0.08, initial_growth: 0.05, terminal_growth: 0.02 },
+    };
+    mockRunQuantValuationLab.mockResolvedValue({
+      ...MINIMAL_RESULT,
+      symbol: 'AAPL',
+      valuation_history: [{
+        ...prior,
+        timestamp: '2025-08-01T10:00:00Z',
+        price_as_of: '2025-07-31',
+        dcf_assumptions: { ...prior.dcf_assumptions, wacc: 0.09 },
+      }, prior, legacy],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /运行估值/ }));
+    const baseline = await screen.findByRole('combobox', { name: '基准快照' });
+    expect(screen.getByText('+1.00 个百分点')).toBeInTheDocument();
+    expect(screen.getByText('2025-07-31')).toBeInTheDocument();
+
+    fireEvent.change(baseline, { target: { value: legacy.timestamp } });
+    const row = screen.getByRole('row', { name: /WACC/ });
+    expect(within(row).getAllByText('—')).toHaveLength(2);
   });
 
   it('does not submit when symbol is empty', () => {

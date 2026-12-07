@@ -369,12 +369,6 @@ export default function GodeyePage() {
           <DecayWatchPanel
             items={decayWatchModel as DecayWatchItem[]}
             onNavigate={navigateTo}
-            onOpenDraft={() => {
-              // TODO (P3): wire to cross-market draft dialog
-            }}
-            onSaveTask={() => {
-              // TODO (P3): wire to createResearchTask
-            }}
           />
           <TradeThesisWatchPanel
             items={tradeThesisWatchModel as TradeThesisWatchItem[]}
@@ -395,12 +389,7 @@ export default function GodeyePage() {
               <StructuralDecayCard data={structuralDecayData!} />
             )}
             {hasMacroMispricingCard && (
-              <MacroMispricingThesisCard
-                data={macroMispricingThesisData!}
-                onOpenDraft={() => {
-                  // TODO (P3): wire to cross-market draft
-                }}
-              />
+              <MacroMispricingThesisCard data={macroMispricingThesisData!} />
             )}
           </div>
         )}

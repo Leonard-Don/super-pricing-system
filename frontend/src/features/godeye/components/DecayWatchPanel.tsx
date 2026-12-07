@@ -67,10 +67,6 @@ function ProgressBar({ value, colorClass }: { value: number; colorClass: string 
 export interface DecayWatchPanelProps {
   items: DecayWatchItem[];
   onNavigate: (action: unknown) => void;
-  /** Opens the cross-market draft dialog (passed through, no-op if not wired) */
-  onOpenDraft: (item: DecayWatchItem) => void;
-  /** Saves item to workbench — DEFERRED to P3, no-op in this release */
-  onSaveTask: (item: DecayWatchItem) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,7 +76,6 @@ export interface DecayWatchPanelProps {
 export function DecayWatchPanel({
   items,
   onNavigate,
-  onOpenDraft,
 }: DecayWatchPanelProps) {
   return (
     <Card className="bg-card border-border">
@@ -183,9 +178,7 @@ export function DecayWatchPanel({
                     </div>
                   )}
 
-                  {/* Action buttons */}
-                  <div className="flex flex-wrap gap-2">
-                    {item.action != null && (
+                  {item.action != null && (
                       <Button
                         size="sm"
                         variant="link"
@@ -194,26 +187,7 @@ export function DecayWatchPanel({
                       >
                         {String((item.action as Record<string, unknown>).label ?? '打开任务')}
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onOpenDraft(item)}
-                    >
-                      打开跨市场草案
-                    </Button>
-                    {!item.macroTaskId && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          // TODO (P3): wire to createResearchTask
-                        }}
-                      >
-                        保存到工作台
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </div>
               );
             })}
