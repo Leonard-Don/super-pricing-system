@@ -139,7 +139,7 @@ describe('ValuationLabPage', () => {
     expect(screen.queryByText(/-870/)).toBeNull();
 
     // 现价 stat card (may also appear as table column header)
-    expect(screen.getAllByText('现价').length).toBeGreaterThan(0);
+    expect(screen.getByText('估值参考价')).toBeInTheDocument();
   });
 
   it('renders fair value from result', async () => {
@@ -223,9 +223,11 @@ describe('ValuationLabPage', () => {
     const row = screen.getByRole('row', { name: /WACC/ });
     expect(within(row).getAllByText('—')).toHaveLength(2);
 
-    mockCreateResearchTask.mockResolvedValue({});
+    mockCreateResearchTask.mockResolvedValue({ id: 'valuation-aapl' });
     fireEvent.click(screen.getByRole('button', { name: '保存对比到研究工作台' }));
     expect(await screen.findByText('已保存到研究工作台')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: '打开已保存的对比' });
+    expect(link.getAttribute('href')).toContain('valuation-aapl');
     expect(mockCreateResearchTask).toHaveBeenCalledWith(expect.objectContaining({
       symbol: 'AAPL',
       type: 'pricing',

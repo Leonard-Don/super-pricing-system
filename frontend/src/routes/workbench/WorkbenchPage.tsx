@@ -4,8 +4,7 @@
 //   + WorkbenchFilters (filter strip)
 //   + 16/8 responsive grid:
 //       left  = WorkbenchBoard (kanban + task cards with refresh-signal badges)
-//       right = WorkbenchDetailPanel (with snapshot-slot filled by SnapshotComparePanel
-//               + SnapshotSummary when latestSnapshotComparison is present)
+//       right = WorkbenchDetailPanel with saved snapshots and their comparison
 //               + SelectedTaskRefreshPanel
 //   + daily briefing cluster (P3.5): DailyBriefingPanel + DailyBriefingPreviewDrawer
 //
@@ -183,13 +182,15 @@ export default function WorkbenchPage() {
       : [];
 
   const snapshotSlot =
-    latestSnapshotComparison && selectedTask ? (
+    selectedTask && (selectedTask.snapshot || latestSnapshotComparison) ? (
       <div className="flex flex-col gap-3">
-        <SnapshotComparePanel
-          rows={snapshotRows}
-          onBaseChange={() => undefined}
-          onTargetChange={() => undefined}
-        />
+        {latestSnapshotComparison && selectedTask.source !== 'valuation_lab' && (
+          <SnapshotComparePanel
+            rows={snapshotRows}
+            onBaseChange={() => undefined}
+            onTargetChange={() => undefined}
+          />
+        )}
         <SnapshotSummary
           task={selectedTask as Parameters<typeof SnapshotSummary>[0]['task']}
         />

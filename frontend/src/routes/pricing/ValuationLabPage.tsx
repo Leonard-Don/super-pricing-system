@@ -34,6 +34,9 @@ import useValuationLab, {
 } from '@/features/pricing/hooks/useValuationLab';
 import { formatPercentage } from '@/utils/formatting';
 import { formatPricingCurrency } from '@/features/pricing/lib/currency';
+import { getPriceSourceLabel } from '@/features/pricing/lib/pricingResearch';
+import ValuationComparisonTable from '@/features/pricing/components/ValuationComparisonTable';
+import { buildWorkbenchLink } from '@/features/godeye/lib/researchContext';
 import { CredibilityPanel } from '@/features/credibility/components/CredibilityPanel';
 import { fetchPricingCredibility } from '@/features/credibility/api';
 import type { CredibilityResponse } from '@/features/credibility/types';
@@ -124,18 +127,19 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
   const [baselineTime, setBaselineTime] = React.useState('');
   const [comparisonTime, setComparisonTime] = React.useState('');
   const [saving, setSaving] = React.useState(false);
-  const [savedPair, setSavedPair] = React.useState('');
+  const [saved, setSaved] = React.useState<{ pair: string; taskId: string }>();
   const [saveError, setSaveError] = React.useState(false);
   const baseline = rows.find((row) => row.timestamp === baselineTime) ?? rows[1];
   const comparison = rows.find((row) => row.timestamp === comparisonTime) ?? rows[0];
   const selectedPair = JSON.stringify([baseline.timestamp, comparison.timestamp]);
+  const savedTask = saved?.pair === selectedPair ? saved : undefined;
 
   async function saveComparison() {
-    if (!symbol || saving || baseline === comparison || selectedPair === savedPair) return;
+    if (!symbol || saving || baseline === comparison || savedTask) return;
     setSaving(true);
     setSaveError(false);
     try {
-      await createResearchTask({
+      const task = await createResearchTask({
         type: 'pricing',
         source: 'valuation_lab',
         status: 'new',
@@ -150,7 +154,10 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
           saved_at: '',
         },
       });
-      setSavedPair(selectedPair);
+      if (typeof task !== 'object' || task === null || !('id' in task) || typeof task.id !== 'string' || !task.id) {
+        throw new Error('研究工作台未返回任务编号');
+      }
+      setSaved({ pair: selectedPair, taskId: task.id });
     } catch {
       setSaveError(true);
     } finally {
@@ -158,42 +165,6 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
     }
   }
 
-  const currency = (value: number) => formatPricingCurrency(value, symbol);
-  const ratio = (value: number) => `${(value * 100).toFixed(2)}%`;
-  const points = (value: number) => `${(value * 100).toFixed(2)} 个百分点`;
-  const modelNames = [...new Set([
-    ...(baseline.models ?? []).map(({ model }) => model),
-    ...(comparison.models ?? []).map(({ model }) => model),
-  ])];
-  const numericRow = (
-    label: string,
-    before: number | null | undefined,
-    after: number | null | undefined,
-    format: (value: number) => string,
-    formatDelta = format,
-  ) => [
-    label,
-    before == null ? '—' : format(before),
-    after == null ? '—' : format(after),
-    before == null || after == null ? '—' :
-      `${after > before ? '+' : ''}${formatDelta(after - before)}`,
-  ];
-  const details = [
-    ['行情日期', baseline.price_as_of ?? '—', comparison.price_as_of ?? '—', '—'],
-    ['行情来源', baseline.price_source ?? '—', comparison.price_source ?? '—', '—'],
-    ['财报报告期', baseline.fundamentals_report_date ?? '—', comparison.fundamentals_report_date ?? '—', '—'],
-    numericRow('综合公允价值', baseline.fair_value, comparison.fair_value, currency),
-    numericRow('市场价格', baseline.market_price, comparison.market_price, currency),
-    numericRow('WACC', baseline.dcf_assumptions?.wacc, comparison.dcf_assumptions?.wacc, ratio, points),
-    numericRow('初始增长率', baseline.dcf_assumptions?.initial_growth, comparison.dcf_assumptions?.initial_growth, ratio, points),
-    numericRow('永续增长率', baseline.dcf_assumptions?.terminal_growth, comparison.dcf_assumptions?.terminal_growth, ratio, points),
-    ...modelNames.map((model) => numericRow(
-      model,
-      baseline.models?.find((item) => item.model === model)?.value,
-      comparison.models?.find((item) => item.model === model)?.value,
-      currency,
-    )),
-  ];
   return (
     <div className="mt-4 space-y-3">
       <h3 className="text-sm font-semibold">估值快照对比</h3>
@@ -219,32 +190,23 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
           <Button
             type="button"
             variant="outline"
-            disabled={saving || baseline === comparison || selectedPair === savedPair}
+            disabled={saving || baseline === comparison || Boolean(savedTask)}
             onClick={() => void saveComparison()}
           >
             {saving ? '保存中…' : '保存对比到研究工作台'}
           </Button>
-          {selectedPair === savedPair && <span role="status">已保存到研究工作台</span>}
+          {savedTask && (
+            <span role="status">
+              已保存到研究工作台{' '}
+              <a className="underline underline-offset-2" href={buildWorkbenchLink({ taskId: savedTask.taskId })}>
+                打开已保存的对比
+              </a>
+            </span>
+          )}
           {saveError && <span role="alert">保存失败，请重试</span>}
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr>{['项目', '基准', '对比', '变化'].map((label) => <th key={label} scope="col" className="p-2 text-left">{label}</th>)}</tr>
-          </thead>
-          <tbody>
-            {details.map(([label, before, after, delta]) => (
-              <tr key={label} className="border-t">
-                <th scope="row" className="whitespace-nowrap p-2 text-left font-medium">{label}</th>
-                <td className="p-2">{before}</td>
-                <td className="p-2">{after}</td>
-                <td className="p-2">{delta}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ValuationComparisonTable baseline={baseline} comparison={comparison} symbol={symbol} />
     </div>
   );
 }
@@ -448,6 +410,7 @@ export default function ValuationLabPage(): React.JSX.Element {
     () => result?.valuation_history ?? [],
     [result],
   );
+  const valuation = result?.analysis?.valuation;
 
   const handleRun = (e: React.FormEvent) => {
     e.preventDefault();
@@ -599,11 +562,18 @@ export default function ValuationLabPage(): React.JSX.Element {
             {/* 现价 — secondary */}
             <Reveal delay={120}>
               <div className="flex flex-col gap-0.5 rounded-2xl border border-[var(--cmd-glass-border)] bg-[var(--cmd-glass)] p-4 backdrop-blur-md">
-                <span className="text-[11px] uppercase tracking-wider text-[var(--cmd-ink3)]">现价</span>
+                <span className="text-[11px] uppercase tracking-wider text-[var(--cmd-ink3)]">估值参考价</span>
                 <DataNumber
-                  value={formatPricingCurrency(result.analysis?.valuation?.current_price, result.symbol)}
+                  value={formatPricingCurrency(valuation?.current_price, result.symbol)}
                   className="text-2xl"
                 />
+                <p className="text-xs text-muted-foreground">
+                  {getPriceSourceLabel(valuation?.current_price_source ?? '')}
+                  {' · '}{valuation?.current_price_as_of?.replace('T', ' ') ?? '行情时间未记录'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  财报报告期 {valuation?.fundamentals_report_date ?? '—'}
+                </p>
               </div>
             </Reveal>
           </div>
