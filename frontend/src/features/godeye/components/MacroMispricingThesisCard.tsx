@@ -1,13 +1,10 @@
 // ---------------------------------------------------------------------------
 // MacroMispricingThesisCard — shadcn/Tailwind presentation component
 // Rebuilt from frontend/src/components/pricing/PricingInsightCards.js (MacroMispricingThesisCard export)
-// Props: data, onOpenDraft — nested paths follow the old component exactly.
-// onOpenDraft CTA couples to cross-market draft (P3) — button renders, handler is TODO (P3).
 // No API calls. No `any`.
 // ---------------------------------------------------------------------------
 
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 // ---------------------------------------------------------------------------
@@ -52,8 +49,6 @@ export interface MacroMispricingThesisData {
 
 export interface MacroMispricingThesisCardProps {
   data: MacroMispricingThesisData;
-  /** Opens cross-market draft — P3 feature. Button renders; if not wired, no-op. */
-  onOpenDraft?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -78,7 +73,6 @@ const sideVariant = (side: string): 'destructive' | 'default' | 'outline' => {
 
 export function MacroMispricingThesisCard({
   data,
-  onOpenDraft,
 }: MacroMispricingThesisCardProps) {
   if (!data || !Object.keys(data).length) return null;
 
@@ -121,18 +115,6 @@ export function MacroMispricingThesisCard({
         {data.summary && (
           <p className="text-sm text-muted-foreground leading-snug">{data.summary}</p>
         )}
-
-        {/* Open draft CTA — P3 deferred; button always renders */}
-        <Button
-          size="sm"
-          variant="default"
-          onClick={() => {
-            // TODO (P3): wire to cross-market draft
-            onOpenDraft?.();
-          }}
-        >
-          打开跨市场草案
-        </Button>
 
         {/* Primary leg + Hedge leg grid */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

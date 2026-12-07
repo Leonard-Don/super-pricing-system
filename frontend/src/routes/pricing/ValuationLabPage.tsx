@@ -129,6 +129,88 @@ const buildHistoryColumns = (symbol?: string): ColumnDef<ValuationHistoryRow>[] 
   },
 ];
 
+function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; symbol?: string }) {
+  const [baselineTime, setBaselineTime] = React.useState('');
+  const [comparisonTime, setComparisonTime] = React.useState('');
+  const baseline = rows.find((row) => row.timestamp === baselineTime) ?? rows[1];
+  const comparison = rows.find((row) => row.timestamp === comparisonTime) ?? rows[0];
+  const currency = (value: number) => formatPricingCurrency(value, symbol);
+  const ratio = (value: number) => `${(value * 100).toFixed(2)}%`;
+  const points = (value: number) => `${(value * 100).toFixed(2)} 个百分点`;
+  const modelNames = [...new Set([
+    ...(baseline.models ?? []).map(({ model }) => model),
+    ...(comparison.models ?? []).map(({ model }) => model),
+  ])];
+  const numericRow = (
+    label: string,
+    before: number | null | undefined,
+    after: number | null | undefined,
+    format: (value: number) => string,
+    formatDelta = format,
+  ) => [
+    label,
+    before == null ? '—' : format(before),
+    after == null ? '—' : format(after),
+    before == null || after == null ? '—' :
+      `${after > before ? '+' : ''}${formatDelta(after - before)}`,
+  ];
+  const details = [
+    ['行情日期', baseline.price_as_of ?? '—', comparison.price_as_of ?? '—', '—'],
+    ['行情来源', baseline.price_source ?? '—', comparison.price_source ?? '—', '—'],
+    ['财报报告期', baseline.fundamentals_report_date ?? '—', comparison.fundamentals_report_date ?? '—', '—'],
+    numericRow('综合公允价值', baseline.fair_value, comparison.fair_value, currency),
+    numericRow('市场价格', baseline.market_price, comparison.market_price, currency),
+    numericRow('WACC', baseline.dcf_assumptions?.wacc, comparison.dcf_assumptions?.wacc, ratio, points),
+    numericRow('初始增长率', baseline.dcf_assumptions?.initial_growth, comparison.dcf_assumptions?.initial_growth, ratio, points),
+    numericRow('永续增长率', baseline.dcf_assumptions?.terminal_growth, comparison.dcf_assumptions?.terminal_growth, ratio, points),
+    ...modelNames.map((model) => numericRow(
+      model,
+      baseline.models?.find((item) => item.model === model)?.value,
+      comparison.models?.find((item) => item.model === model)?.value,
+      currency,
+    )),
+  ];
+  return (
+    <div className="mt-4 space-y-3">
+      <h3 className="text-sm font-semibold">估值快照对比</h3>
+      <div className="flex flex-wrap gap-3">
+        {([
+          ['基准快照', baseline.timestamp, setBaselineTime],
+          ['对比快照', comparison.timestamp, setComparisonTime],
+        ] as const).map(([label, value, onChange]) => (
+          <label key={label} className="flex flex-col gap-1 text-sm">
+            {label}
+            <select className="rounded-md border bg-background p-2" value={value} onChange={(event) => onChange(event.target.value)}>
+              {rows.map((row) => (
+                <option key={row.timestamp} value={row.timestamp}>
+                  {row.timestamp.replace('T', ' ')}{row.period ? ` · ${row.period}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr>{['项目', '基准', '对比', '变化'].map((label) => <th key={label} scope="col" className="p-2 text-left">{label}</th>)}</tr>
+          </thead>
+          <tbody>
+            {details.map(([label, before, after, delta]) => (
+              <tr key={label} className="border-t">
+                <th scope="row" className="whitespace-nowrap p-2 text-left font-medium">{label}</th>
+                <td className="p-2">{before}</td>
+                <td className="p-2">{after}</td>
+                <td className="p-2">{delta}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 const PEER_COLUMNS: ColumnDef<PeerRow>[] = [
   {
     accessorKey: 'symbol',
@@ -526,6 +608,9 @@ export default function ValuationLabPage(): React.JSX.Element {
                 <SectionFrame title="估值历史追踪" latin="HISTORY" />
                 <GlassPanel className="p-4">
                   <DataTable columns={buildHistoryColumns(result.symbol)} data={historyRows} />
+                  {historyRows.length >= 2 && (
+                    <SnapshotComparison key={result.symbol} rows={historyRows} symbol={result.symbol} />
+                  )}
                 </GlassPanel>
               </div>
             </Reveal>

@@ -152,6 +152,8 @@ class ValuationModel:
                 "industry": fundamentals.get("industry", ""),
                 "current_price": round(current_price, 2),
                 "current_price_source": price_info.get("source", "unavailable"),
+                "current_price_as_of": price_info.get("as_of"),
+                "fundamentals_report_date": fundamentals.get("report_date") or None,
                 "analysis_overrides": overrides or {},
                 "dcf": dcf_result,
                 "monte_carlo": monte_carlo_result,
