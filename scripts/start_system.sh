@@ -308,7 +308,7 @@ PY
 install_python_deps() {
     local install_log="$LOG_DIR/install-python.log"
     log_info "📦 安装 Python 依赖..."
-    if pip3 install -r "$PROJECT_ROOT/requirements.txt" >"$install_log" 2>&1; then
+    if python3 -m pip install -r "$PROJECT_ROOT/requirements.lock" >"$install_log" 2>&1; then
         log_info "✅ Python 依赖安装完成"
     else
         log_error "❌ Python 依赖安装失败，请检查日志: $install_log"
@@ -411,8 +411,8 @@ if [[ ! -d "$FRONTEND_DIR" ]]; then
     exit 1
 fi
 
-if [[ ! -f "$PROJECT_ROOT/requirements.txt" ]]; then
-    log_error "❌ requirements.txt 不存在: $PROJECT_ROOT/requirements.txt"
+if [[ ! -f "$PROJECT_ROOT/requirements.lock" ]]; then
+    log_error "❌ requirements.lock 不存在: $PROJECT_ROOT/requirements.lock"
     exit 1
 fi
 
@@ -531,6 +531,7 @@ log_info "🎨 启动前端服务 (frontend/)..."
     cd "$FRONTEND_DIR"
     SPS_DEV_FRONTEND_PORT="$FRONTEND_PORT" \
     SPS_DEV_API_TARGET="http://${BACKEND_HOST}:${BACKEND_PORT}" \
+    VITE_API_URL="${VITE_API_URL:-$BACKEND_PUBLIC_URL}" \
     npm run dev
 ) >"$LOG_DIR/frontend.log" 2>&1 &
 FRONTEND_PID=$!
