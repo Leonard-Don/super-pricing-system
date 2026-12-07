@@ -216,10 +216,22 @@ class ValuationModel:
             operating_cash_flow = float(fundamentals.get("operating_cash_flow") or 0)
             capital_expenditure = abs(float(fundamentals.get("capital_expenditure") or 0))
             normalized_fcf = free_cash_flow
+            input_notes = []
             if normalized_fcf <= 0 and operating_cash_flow > 0:
                 normalized_fcf = operating_cash_flow - capital_expenditure
+                if normalized_fcf > 0:
+                    input_notes.append(
+                        "资本开支缺失，估算自由现金流时按零扣减。"
+                        if fundamentals.get("capital_expenditure") in (None, "")
+                        else "自由现金流由经营现金流减资本开支估算。"
+                    )
             if normalized_fcf <= 0:
                 normalized_fcf = earnings * 0.8
+                input_notes.append("可用自由现金流缺失或非正，采用估算净利润的 80%。")
+            if all(fundamentals.get(key) in (None, "") for key in ("operating_margin", "profit_margin")):
+                input_notes.append("利润率缺失，采用 18% 的默认营业利润率。")
+            if fundamentals.get("capital_expenditure") in (None, ""):
+                input_notes.append("资本开支缺失，预测采用默认资本开支率。")
 
             working_capital = current_assets - current_liabilities
             working_capital_intensity = max(0.0, min(0.25, (working_capital / revenue) if revenue > 0 else 0.03))
@@ -284,6 +296,7 @@ class ValuationModel:
                 "pv_terminal": base_case["pv_terminal"],
                 "terminal_pct": base_case["terminal_pct"],
                 "assumptions": base_case["assumptions"],
+                "input_notes": input_notes,
                 "projected_fcfs": base_case["projected_fcfs"],
                 "premium_discount": base_case["premium_discount"],
                 "scenarios": [
