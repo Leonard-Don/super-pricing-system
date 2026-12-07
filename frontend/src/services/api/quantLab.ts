@@ -32,11 +32,11 @@ type FactorExpressionAsyncResponse =
  * Run a synchronous valuation-lab computation.
  */
 export const runQuantValuationLab = async (
-  payload: ValuationLabBody,
+  payload: Omit<ValuationLabBody, 'period'> & Partial<Pick<ValuationLabBody, 'period'>>,
 ): Promise<ValuationLabResponse> => {
   const response = await api.post<ValuationLabResponse>(
     '/quant-lab/valuation-lab',
-    payload,
+    { ...payload, period: payload.period ?? '1y' },
     withTimeoutProfile('analysis'),
   );
   return response.data;

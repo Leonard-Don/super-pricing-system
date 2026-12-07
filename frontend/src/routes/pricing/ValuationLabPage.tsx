@@ -37,16 +37,7 @@ import { formatPricingCurrency } from '@/features/pricing/lib/currency';
 import { CredibilityPanel } from '@/features/credibility/components/CredibilityPanel';
 import { fetchPricingCredibility } from '@/features/credibility/api';
 import type { CredibilityResponse } from '@/features/credibility/types';
-
-// ---------------------------------------------------------------------------
-// Period options
-// ---------------------------------------------------------------------------
-const PERIOD_OPTIONS = [
-  { value: '6mo', label: '近6个月' },
-  { value: '1y', label: '近1年' },
-  { value: '2y', label: '近2年' },
-  { value: '3y', label: '近3年' },
-] as const;
+import { createResearchTask } from '@/services/api/research';
 
 // ---------------------------------------------------------------------------
 // Signed-percentage format helper
@@ -132,8 +123,41 @@ const buildHistoryColumns = (symbol?: string): ColumnDef<ValuationHistoryRow>[] 
 function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; symbol?: string }) {
   const [baselineTime, setBaselineTime] = React.useState('');
   const [comparisonTime, setComparisonTime] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+  const [savedPair, setSavedPair] = React.useState('');
+  const [saveError, setSaveError] = React.useState(false);
   const baseline = rows.find((row) => row.timestamp === baselineTime) ?? rows[1];
   const comparison = rows.find((row) => row.timestamp === comparisonTime) ?? rows[0];
+  const selectedPair = JSON.stringify([baseline.timestamp, comparison.timestamp]);
+
+  async function saveComparison() {
+    if (!symbol || saving || baseline === comparison || selectedPair === savedPair) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      await createResearchTask({
+        type: 'pricing',
+        source: 'valuation_lab',
+        status: 'new',
+        symbol,
+        template: '',
+        note: '',
+        title: `${symbol} 估值快照对比`,
+        snapshot: {
+          headline: `${symbol} 估值快照对比`,
+          summary: `${baseline.timestamp} → ${comparison.timestamp}`,
+          payload: { baseline, comparison },
+          saved_at: '',
+        },
+      });
+      setSavedPair(selectedPair);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const currency = (value: number) => formatPricingCurrency(value, symbol);
   const ratio = (value: number) => `${(value * 100).toFixed(2)}%`;
   const points = (value: number) => `${(value * 100).toFixed(2)} 个百分点`;
@@ -190,6 +214,20 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
           </label>
         ))}
       </div>
+      {symbol && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving || baseline === comparison || selectedPair === savedPair}
+            onClick={() => void saveComparison()}
+          >
+            {saving ? '保存中…' : '保存对比到研究工作台'}
+          </Button>
+          {selectedPair === savedPair && <span role="status">已保存到研究工作台</span>}
+          {saveError && <span role="alert">保存失败，请重试</span>}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -438,7 +476,7 @@ export default function ValuationLabPage(): React.JSX.Element {
       <Reveal delay={60}>
       <GlassPanel className="p-5">
         <form onSubmit={handleRun} className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {/* Symbol */}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="val-symbol">股票代码</Label>
@@ -450,25 +488,6 @@ export default function ValuationLabPage(): React.JSX.Element {
                 }
                 placeholder="如 AAPL"
               />
-            </div>
-
-            {/* Period */}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="val-period">因子周期</Label>
-              <select
-                id="val-period"
-                value={form.period}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, period: e.target.value }))
-                }
-                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-              >
-                {PERIOD_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
             </div>
 
             {/* Peer limit */}

@@ -12,11 +12,27 @@
 
 ## 本地启动
 
+使用 Python 3.13 和 Node.js 22（至少 22.12）。
+
 ```bash
-pip install -r requirements-dev.txt
-cd frontend && npm install
-cd ..
+cp .env.example .env
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.lock -r requirements-dev.txt
+npm ci --prefix frontend
 ./scripts/start_system.sh
+```
+
+默认启动使用本地任务队列。需要 TimescaleDB、Redis 和 Celery 时，用
+`./scripts/start_system.sh --with-infra --with-worker --bootstrap-persistence`。
+
+### 离线验证估值历史
+
+以下命令使用测试中的固定响应，覆盖估值快照保存、WACC 对比、旧快照字段缺失及将选中的两次估值写入研究工作台的请求：
+
+```bash
+python -m pytest -q tests/unit/test_valuation_market.py tests/unit/test_quant_lab_valuation.py
+npm test --prefix frontend -- src/routes/pricing/__tests__/ValuationLabPage.test.tsx
 ```
 
 ## 建议验证

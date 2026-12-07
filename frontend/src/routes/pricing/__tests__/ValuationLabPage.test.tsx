@@ -6,9 +6,13 @@ import { MemoryRouter } from 'react-router-dom';
 // Mock runQuantValuationLab from quantLab API
 // ---------------------------------------------------------------------------
 const mockRunQuantValuationLab = vi.fn();
+const mockCreateResearchTask = vi.fn();
 vi.mock('@/services/api/quantLab', () => ({
   runQuantValuationLab: (...args: unknown[]) => mockRunQuantValuationLab(...args),
   queueQuantValuationLab: vi.fn(),
+}));
+vi.mock('@/services/api/research', () => ({
+  createResearchTask: (...args: unknown[]) => mockCreateResearchTask(...args),
 }));
 
 // Minimal valuation result shape (enough for stat cards)
@@ -76,6 +80,7 @@ function renderPage() {
 
 beforeEach(() => {
   mockRunQuantValuationLab.mockReset();
+  mockCreateResearchTask.mockReset();
 });
 
 describe('ValuationLabPage', () => {
@@ -110,6 +115,8 @@ describe('ValuationLabPage', () => {
 
     const callArg = mockRunQuantValuationLab.mock.calls[0][0] as { symbol: string };
     expect(callArg.symbol).toBe('AAPL');
+    expect(callArg).not.toHaveProperty('period');
+    expect(screen.queryByLabelText('因子周期')).not.toBeInTheDocument();
   });
 
   it('renders 3 stat cards after a successful run', async () => {
@@ -215,6 +222,20 @@ describe('ValuationLabPage', () => {
     fireEvent.change(baseline, { target: { value: legacy.timestamp } });
     const row = screen.getByRole('row', { name: /WACC/ });
     expect(within(row).getAllByText('—')).toHaveLength(2);
+
+    mockCreateResearchTask.mockResolvedValue({});
+    fireEvent.click(screen.getByRole('button', { name: '保存对比到研究工作台' }));
+    expect(await screen.findByText('已保存到研究工作台')).toBeInTheDocument();
+    expect(mockCreateResearchTask).toHaveBeenCalledWith(expect.objectContaining({
+      symbol: 'AAPL',
+      type: 'pricing',
+      snapshot: expect.objectContaining({
+        payload: {
+          baseline: legacy,
+          comparison: expect.objectContaining({ price_as_of: '2025-07-31' }),
+        },
+      }),
+    }));
   });
 
   it('does not submit when symbol is empty', () => {

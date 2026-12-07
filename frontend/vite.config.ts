@@ -8,11 +8,11 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, './src') } },
   server: {
-    port: 3100,
+    port: Number(process.env.SPS_DEV_FRONTEND_PORT || 3100),
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8100',
+        target: process.env.SPS_DEV_API_TARGET || 'http://127.0.0.1:8100',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/api/, ''),
       },
