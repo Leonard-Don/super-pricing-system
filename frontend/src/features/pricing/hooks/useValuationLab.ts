@@ -82,6 +82,9 @@ export interface ValuationLabResult {
   analysis?: {
     valuation?: {
       current_price?: number | null;
+      current_price_source?: string | null;
+      current_price_as_of?: string | null;
+      fundamentals_report_date?: string | null;
     };
   };
   valuation_history?: ValuationHistoryRow[];

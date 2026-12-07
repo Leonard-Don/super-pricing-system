@@ -13,6 +13,8 @@
 //   Those can be restored in a later pass if needed.
 
 import { getPriceSourceLabel } from '@/features/pricing/lib/pricingResearch';
+import ValuationComparisonTable from '@/features/pricing/components/ValuationComparisonTable';
+import type { ValuationHistoryRow } from '@/features/pricing/hooks/useValuationLab';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -28,7 +30,10 @@ interface SnapshotData {
 export interface SnapshotTask {
   id: string;
   type?: string;
+  source?: string;
+  symbol?: string;
   snapshot?: SnapshotData;
+  snapshot_history?: SnapshotData[];
   [key: string]: unknown;
 }
 
@@ -248,7 +253,20 @@ function CrossMarketSnapshotSummary({
 // SnapshotSummary (public export)
 // ---------------------------------------------------------------------------
 
+function isValuationHistoryRow(value: unknown): value is ValuationHistoryRow {
+  return typeof value === 'object' && value !== null &&
+    'timestamp' in value && typeof value.timestamp === 'string';
+}
+
 export default function SnapshotSummary({ task }: SnapshotSummaryProps) {
+  if (task?.source === 'valuation_lab') {
+    for (const snapshot of [task.snapshot, ...(task.snapshot_history ?? [])]) {
+      const { baseline, comparison } = snapshot?.payload ?? {};
+      if (isValuationHistoryRow(baseline) && isValuationHistoryRow(comparison)) {
+        return <ValuationComparisonTable baseline={baseline} comparison={comparison} symbol={task.symbol} />;
+      }
+    }
+  }
   if (!task?.snapshot) {
     return <p className="text-sm text-muted-foreground">暂无保存快照</p>;
   }

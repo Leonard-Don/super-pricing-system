@@ -355,6 +355,35 @@ describe('WorkbenchPage', () => {
 
   // ── 9. Manual refresh button ──────────────────────────────────────────────
 
+  it('reopens an estimate comparison saved as one workbench snapshot', () => {
+    const snapshot = {
+      payload: {
+        baseline: {
+          timestamp: '2026-06-01T10:00:00Z', fair_value: 100, dcf_assumptions: { wacc: 0.08 },
+        },
+        comparison: {
+          timestamp: '2026-06-02T10:00:00Z', fair_value: 110, price_source: 'fundamental_previous_close',
+          fundamentals_report_date: '2026-03-31', dcf_assumptions: { wacc: 0.09 },
+        },
+      },
+    };
+    const selectedTask = { id: 't1', type: 'pricing', source: 'valuation_lab', symbol: 'AAPL', snapshot };
+    mockHook.mockReturnValue({
+      ...BASE_HOOK_RETURN,
+      loading: false,
+      selectedTaskId: 't1',
+      selectedTask,
+    } as unknown as ReturnType<typeof useResearchWorkbenchData>);
+
+    render(<WorkbenchPage />);
+
+    expect(screen.getByRole('table', { name: '估值快照对比' })).toBeInTheDocument();
+    expect(screen.getByText('$110.00')).toBeInTheDocument();
+    expect(screen.getByText('+1.00 个百分点')).toBeInTheDocument();
+    expect(screen.getByText('前收盘价')).toBeInTheDocument();
+    expect(screen.getByText('2026-03-31')).toBeInTheDocument();
+  });
+
   it('calls refreshCurrentTask when refresh button is clicked', async () => {
     const refreshCurrentTask = vi.fn().mockResolvedValue(true);
 
