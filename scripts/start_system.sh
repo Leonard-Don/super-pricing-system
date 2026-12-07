@@ -529,7 +529,8 @@ log_info "   - API文档: http://${BACKEND_HOST}:${BACKEND_PORT}/docs"
 log_info "🎨 启动前端服务 (frontend/)..."
 (
     cd "$FRONTEND_DIR"
-    PORT="$FRONTEND_PORT" \
+    SPS_DEV_FRONTEND_PORT="$FRONTEND_PORT" \
+    SPS_DEV_API_TARGET="http://${BACKEND_HOST}:${BACKEND_PORT}" \
     npm run dev
 ) >"$LOG_DIR/frontend.log" 2>&1 &
 FRONTEND_PID=$!
