@@ -90,17 +90,7 @@ class ValuationModel:
     def __init__(self):
         self.data_manager = DataManager()
         self._peer_benchmark_cache: Dict[str, Dict[str, Any]] = {}
-        self._fundamental_cache: Dict[str, Dict[str, Any]] = {}
         self._benchmark_cache_ttl = 3600
-
-    def _cached_fundamentals(self, symbol: str) -> Dict[str, Any]:
-        normalized_symbol = normalize_pricing_symbol(symbol)
-        cached = self._fundamental_cache.get(normalized_symbol)
-        if cached:
-            return cached
-        fundamentals = self.data_manager.get_fundamental_data(normalized_symbol)
-        self._fundamental_cache[normalized_symbol] = fundamentals
-        return fundamentals
 
     def analyze(self, symbol: str, overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
@@ -119,7 +109,7 @@ class ValuationModel:
     ) -> Dict[str, Any]:
         symbol = normalize_pricing_symbol(symbol)
         try:
-            fundamentals = self._cached_fundamentals(symbol)
+            fundamentals = self.data_manager.get_fundamental_data(symbol)
 
             if "error" in fundamentals:
                 reason = f"基本面数据获取失败: {fundamentals['error']}"
@@ -345,7 +335,7 @@ class ValuationModel:
                 fundamentals=fundamentals,
                 peer_benchmark_cache=self._peer_benchmark_cache,
                 benchmark_cache_ttl=self._benchmark_cache_ttl,
-                cached_fundamentals=self._cached_fundamentals,
+                cached_fundamentals=self.data_manager.get_fundamental_data,
                 static_sector_benchmarks=DEFAULT_SECTOR_BENCHMARKS,
                 default_benchmark=DEFAULT_BENCHMARK,
                 peer_symbols=MARKET_PARAMS.get(market, MARKET_PARAMS["US"])["peer_symbols"],

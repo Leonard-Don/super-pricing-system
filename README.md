@@ -79,13 +79,15 @@ If you're building quantitative research systems, data pipelines, research dashb
 
 > 当前不提供在线 Demo。请在本地启动前后端后体验完整功能。
 
-### 30 秒启动
+### 首次启动
 
 ```bash
 git clone https://github.com/Leonard-Don/super-pricing-system.git
 cd super-pricing-system
 cp .env.example .env
-./scripts/start_system.sh
+python3 -m venv .venv
+source .venv/bin/activate
+./scripts/start_system.sh --install
 ```
 
 ### 启动后可访问
@@ -283,7 +285,7 @@ cp .env.example .env
 | 依赖 | 最低版本 | 推荐版本 |
 |------|----------|----------|
 | Python | `3.10+` | `3.13` |
-| Node.js | `16+` | `22` |
+| Node.js | `22.12+` | `22` 最新补丁版（CI） |
 | npm | `8+` | `10+` |
 | Docker | 可选 | `24+` (用于 TimescaleDB + Redis) |
 
@@ -302,7 +304,7 @@ cp .env.example .env
 pip install -r requirements.txt
 
 # 前端依赖 (v5 frontend/ — Vite + React 19 + TS + Tailwind v4 + shadcn/ui)
-cd frontend && npm install && cd ..
+cd frontend && npm ci && cd ..
 ```
 
 ### 3. 启动系统
@@ -374,7 +376,7 @@ python scripts/run_tests.py --coverage
 
 ```bash
 pip install -r requirements-dev.txt
-cd frontend && npm install && cd ..
+cd frontend && npm ci && cd ..
 ./scripts/start_system.sh
 ```
 

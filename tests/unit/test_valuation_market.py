@@ -6,12 +6,51 @@ market. The model now detects the market from the symbol shape and uses
 market-appropriate WACC inputs and comparable peers.
 """
 
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 import pytest
 import pandas as pd
 
 from src.analytics import asset_pricing
 from src.analytics.asset_pricing_support import normalize_pricing_symbol, pricing_currency_symbol
 from src.analytics.valuation_model import MARKET_PARAMS, ValuationModel, _detect_market
+from src.data import data_manager
+from src.utils import cache
+
+
+def test_valuation_retries_failed_fundamentals_and_expires_success(monkeypatch):
+    class Clock(datetime):
+        current = datetime(2026, 1, 15, tzinfo=timezone.utc)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+    def quarter(year, month, day):
+        return datetime(year, month, day, tzinfo=timezone.utc).timestamp()
+
+    ticker = Mock(side_effect=[
+        RuntimeError("upstream unavailable"),
+        SimpleNamespace(info={"mostRecentQuarter": quarter(2025, 9, 30), "currentPrice": 100}),
+        SimpleNamespace(info={"mostRecentQuarter": quarter(2025, 12, 31), "currentPrice": 110}),
+    ])
+    monkeypatch.setattr(data_manager.yf, "Ticker", ticker)
+    monkeypatch.setattr(cache, "datetime", Clock)
+    model = ValuationModel()
+    model.data_manager.get_latest_price = Mock(return_value={"error": "no live quote"})
+    model.data_manager.get_historical_data = Mock(return_value=pd.DataFrame())
+    monkeypatch.setattr(model, "_comparable_valuation", lambda *_args, **_kwargs: {})
+
+    assert "upstream unavailable" in model.analyze("aapl")["summary"]
+    assert model.analyze("AAPL")["fundamentals_report_date"] == "2025-09-30"
+    assert model.analyze("aapl")["fundamentals_report_date"] == "2025-09-30"
+    assert ticker.call_count == 2
+
+    Clock.current += timedelta(minutes=31)
+    assert model.analyze("AAPL")["fundamentals_report_date"] == "2025-12-31"
+    assert ticker.call_count == 3
 
 
 @pytest.mark.parametrize(

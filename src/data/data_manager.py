@@ -884,9 +884,20 @@ class DataManager:
         try:
             ticker = yf.Ticker(symbol)
             info = ticker.info
+            if not info:
+                return {"symbol": symbol, "error": "No fundamental data returned"}
+
+            report_date = None
+            latest_quarter = info.get("mostRecentQuarter")
+            if isinstance(latest_quarter, (int, float)) and latest_quarter > 0:
+                try:
+                    report_date = datetime.fromtimestamp(latest_quarter, tz=timezone.utc).date().isoformat()
+                except (ValueError, OverflowError, OSError):
+                    pass
 
             fundamentals = {
                 "symbol": symbol,
+                "report_date": report_date,
                 "company_name": info.get("longName", ""),
                 "sector": info.get("sector", ""),
                 "industry": info.get("industry", ""),

@@ -104,14 +104,12 @@ function narrowResult(raw: unknown): ValuationLabResult {
 
 export interface ValuationLabForm {
   symbol: string;
-  period: string;
   peer_limit: number;
   peer_symbols: string;
 }
 
 const INITIAL_FORM: ValuationLabForm = {
   symbol: 'AAPL',
-  period: '1y',
   peer_limit: 6,
   peer_symbols: 'MSFT, NVDA, GOOGL, AMZN',
 };
@@ -153,7 +151,6 @@ export default function useValuationLab(): UseValuationLabResult {
 
       const raw = await runQuantValuationLab({
         symbol,
-        period: form.period,
         peer_limit: form.peer_limit,
         peer_symbols: peerSymbolsArr,
       });
