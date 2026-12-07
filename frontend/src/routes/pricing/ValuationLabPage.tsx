@@ -58,7 +58,11 @@ function formatSignedPct(v: number): string {
 // ---------------------------------------------------------------------------
 
 const buildModelColumns = (symbol?: string): ColumnDef<ValuationModel>[] => [
-  { accessorKey: 'model', header: '模型' },
+  {
+    accessorKey: 'model',
+    header: '模型',
+    cell: ({ row }) => row.original.model === 'monte_carlo' ? '蒙特卡洛（基于 DCF）' : row.original.model,
+  },
   {
     accessorKey: 'value',
     header: '估值',
@@ -493,7 +497,7 @@ export default function ValuationLabPage(): React.JSX.Element {
               type="submit"
               disabled={loading || !form.symbol.trim()}
             >
-              {loading ? '运行中…' : '运行估值'}
+              {loading ? '运行中…' : error ? '重试估值' : '运行估值'}
             </Button>
             {/* TODO (P2): wire queueQuantValuationLab for long-running async queue */}
           </div>
@@ -577,6 +581,16 @@ export default function ValuationLabPage(): React.JSX.Element {
               </div>
             </Reveal>
           </div>
+
+          {(valuation?.dcf?.input_notes?.length ?? 0) > 0 && (
+            <Alert>
+              <AlertDescription>
+                <ul className="list-disc pl-4">
+                  {valuation?.dcf?.input_notes?.map((note) => <li key={note}>{note}</li>)}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
 
           {/* Model weights table */}
           {modelRows.length > 0 && (

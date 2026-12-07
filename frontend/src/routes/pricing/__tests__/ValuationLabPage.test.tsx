@@ -196,6 +196,20 @@ describe('ValuationLabPage', () => {
     });
   });
 
+  it('shows an upstream valuation failure and lets the user retry', async () => {
+    mockRunQuantValuationLab.mockResolvedValueOnce({ valuation_error: '基本面取数超时' });
+    mockRunQuantValuationLab.mockResolvedValueOnce(MINIMAL_RESULT);
+    renderPage();
+
+    fireEvent.change(screen.getByLabelText('股票代码'), { target: { value: 'AAPL' } });
+    fireEvent.click(screen.getByRole('button', { name: '运行估值' }));
+
+    expect(await screen.findByText('基本面取数超时')).toBeInTheDocument();
+    expect(screen.queryByText('综合公允价值')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重试估值' }));
+    expect((await screen.findAllByText('综合公允价值')).length).toBeGreaterThan(0);
+  });
+
   it('compares selected snapshots and leaves legacy assumptions unavailable', async () => {
     const legacy = MINIMAL_RESULT.valuation_history[0];
     const prior = {

@@ -39,9 +39,11 @@ def test_analyze_valuation_lab_builds_history_and_peer_matrix(monkeypatch, tmp_p
             "valuation": {
                 "current_price": 110.0,
                 "fair_value": {"mid": 100.0},
+                "comparable": {"fair_value": 80.0},
                 "dcf": {
                     "intrinsic_value": 120.0,
                     "assumptions": {"wacc": 0.08, "initial_growth": 0.05, "terminal_growth": 0.02},
+                    "input_notes": ["estimated cash flow"],
                 },
                 "current_price_source": "historical_close",
                 "current_price_as_of": "2025-06-01",
@@ -102,8 +104,8 @@ def test_analyze_valuation_lab_builds_history_and_peer_matrix(monkeypatch, tmp_p
     )
 
     assert result["symbol"] == "AAPL"
-    assert result["ensemble_valuation"]["fair_value"] == 110.0
-    assert result["ensemble_valuation"]["gap_pct"] == 0.0
+    assert result["ensemble_valuation"]["fair_value"] == 103.0
+    assert result["ensemble_valuation"]["gap_pct"] == 6.8
     assert result["valuation_history"][0]["market_price"] == 110.0
     assert result["peer_matrix"]["summary"]["peer_count"] == 2
     assert result["peer_matrix"]["summary"]["custom_peer_count"] == 2
@@ -116,7 +118,9 @@ def test_analyze_valuation_lab_builds_history_and_peer_matrix(monkeypatch, tmp_p
     with open(history_path, "r", encoding="utf-8") as file:
         persisted_history = json.load(file)
 
-    assert persisted_history[0]["fair_value"] == 110.0
+    assert persisted_history[0]["fair_value"] == 103.0
+    assert persisted_history[0]["method_version"] == 2
+    assert persisted_history[0]["dcf_input_notes"] == ["estimated cash flow"]
     assert persisted_history[0]["period"] == "1y"
     assert persisted_history[0]["price_as_of"] == "2025-06-01"
     assert persisted_history[0]["fundamentals_report_date"] == "2025-03-31"
@@ -141,7 +145,7 @@ def test_analyze_valuation_lab_prefers_lightweight_valuation_engine(monkeypatch,
             analyze=lambda symbol: {
                 "symbol": symbol,
                 "current_price": 110.0,
-                "fair_value": {"mid": 100.0},
+                "fair_value": {"mid": 120.0},
                 "dcf": {"intrinsic_value": 120.0},
                 "monte_carlo": {"p10": 90.0, "p50": 105.0, "p90": 130.0},
             }
@@ -198,5 +202,23 @@ def test_analyze_valuation_lab_prefers_lightweight_valuation_engine(monkeypatch,
 
     assert result["symbol"] == "AAPL"
     assert result["analysis"]["valuation"]["current_price"] == 110.0
+    assert [row["model"] for row in result["ensemble_valuation"]["models"]] == ["dcf", "monte_carlo"]
     assert result["peer_matrix"]["rows"][0]["symbol"] == "AAPL"
     assert result["peer_matrix"]["summary"]["peer_count"] == 1
+
+
+def test_valuation_failure_returns_the_reason_without_saving_a_snapshot(monkeypatch, tmp_path):
+    service = _build_quant_lab_service(monkeypatch, tmp_path)
+    model = SimpleNamespace(analyze=lambda _symbol: {
+        "current_price": 0,
+        "current_price_source": "unavailable",
+        "dcf": {"error": "基本面取数超时"},
+        "comparable": {"error": "基本面取数超时"},
+    })
+    service._valuation_lab_service._pricing_analyzer = SimpleNamespace(valuation_model=model)
+
+    result = service.analyze_valuation_lab({"symbol": "AAPL"})
+
+    assert result["valuation_error"] == "基本面取数超时"
+    assert result["ensemble_valuation"]["fair_value"] is None
+    assert not list(tmp_path.rglob("AAPL.json"))
