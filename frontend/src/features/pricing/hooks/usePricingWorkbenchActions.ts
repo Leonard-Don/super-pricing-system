@@ -38,7 +38,6 @@ export interface UsePricingWorkbenchActionsResult {
   savedTaskId: string;
   savingTask: boolean;
   updatingSnapshot: boolean;
-  setSavedTaskId: (id: string) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -55,7 +54,9 @@ export default function usePricingWorkbenchActions({
 }: UsePricingWorkbenchActionsParams): UsePricingWorkbenchActionsResult {
   const [savingTask, setSavingTask] = useState(false);
   const [updatingSnapshot, setUpdatingSnapshot] = useState(false);
-  const [savedTaskId, setSavedTaskId] = useState('');
+  const [savedTask, setSavedTask] = useState<{ id: string; symbol: string }>();
+  const symbol = String(mergedContext.symbol ?? data?.symbol ?? '').trim().toUpperCase();
+  const savedTaskId = savedTask?.symbol === symbol ? savedTask.id : '';
 
   const saveTask = useCallback(async () => {
     const payload = buildPricingWorkbenchPayload(
@@ -75,13 +76,13 @@ export default function usePricingWorkbenchActions({
       const response = await createResearchTask(
         payload as Parameters<typeof createResearchTask>[0],
       );
-      const id = (response as { id?: string }).id ?? '';
-      setSavedTaskId(id);
+      const { id } = response;
+      setSavedTask({ id, symbol });
       onSaveSuccess?.(id);
     } finally {
       setSavingTask(false);
     }
-  }, [data, mergedContext, onSaveSuccess, period, playbook]);
+  }, [data, mergedContext, onSaveSuccess, period, playbook, symbol]);
 
   const updateSnapshot = useCallback(async () => {
     if (!savedTaskId) {
@@ -122,6 +123,5 @@ export default function usePricingWorkbenchActions({
     savedTaskId,
     savingTask,
     updatingSnapshot,
-    setSavedTaskId,
   };
 }

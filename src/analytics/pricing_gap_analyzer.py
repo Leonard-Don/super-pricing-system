@@ -132,6 +132,24 @@ class PricingGapAnalyzer:
                 factor_result = self.pricing_engine.analyze(normalized_symbol, normalized_period)
                 valuation_result = self.valuation_model.analyze(normalized_symbol)
 
+            fair_value = (valuation_result.get("fair_value") or {}).get("mid")
+            factor_metrics = (
+                (factor_result.get("capm") or {}).get("beta"),
+                (factor_result.get("fama_french") or {}).get("r_squared"),
+                (factor_result.get("fama_french_five_factor") or {}).get("r_squared"),
+            )
+            if _finite_float(fair_value, 0) <= 0 and not any(
+                math.isfinite(_finite_float(metric, math.nan)) for metric in factor_metrics
+            ):
+                return {
+                    "symbol": normalized_symbol,
+                    "period": normalized_period,
+                    "error": "暂无可用的估值或因子结果，请核对股票代码后重试。",
+                    "error_code": "NO_PRICING_DATA",
+                    "factor_model": factor_result,
+                    "valuation": valuation_result,
+                }
+
             # 3. 定价差异分析
             gap_analysis = self._analyze_gap(factor_result, valuation_result)
 

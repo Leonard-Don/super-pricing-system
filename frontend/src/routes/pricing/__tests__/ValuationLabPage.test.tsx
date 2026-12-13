@@ -11,8 +11,9 @@ vi.mock('@/services/api/quantLab', () => ({
   runQuantValuationLab: (...args: unknown[]) => mockRunQuantValuationLab(...args),
   queueQuantValuationLab: vi.fn(),
 }));
-vi.mock('@/services/api/research', () => ({
-  createResearchTask: (...args: unknown[]) => mockCreateResearchTask(...args),
+vi.mock('@/services/api/core', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/services/api/core')>(),
+  default: { post: (_path: string, payload: unknown) => mockCreateResearchTask(payload) },
 }));
 
 // Minimal valuation result shape (enough for stat cards)
@@ -237,7 +238,7 @@ describe('ValuationLabPage', () => {
     const row = screen.getByRole('row', { name: /WACC/ });
     expect(within(row).getAllByText('—')).toHaveLength(2);
 
-    mockCreateResearchTask.mockResolvedValue({ id: 'valuation-aapl' });
+    mockCreateResearchTask.mockResolvedValue({ data: { success: true, data: { id: 'valuation-aapl' }, error: null } });
     fireEvent.click(screen.getByRole('button', { name: '保存对比到研究工作台' }));
     expect(await screen.findByText('已保存到研究工作台')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: '打开已保存的对比' });

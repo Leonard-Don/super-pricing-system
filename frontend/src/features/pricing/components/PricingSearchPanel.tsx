@@ -68,7 +68,7 @@ export function PricingSearchPanel({
   data,
 }: PricingSearchPanelProps): React.JSX.Element {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !loading) {
       onAnalyze();
     }
   };

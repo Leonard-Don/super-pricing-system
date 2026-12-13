@@ -9,6 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 const mockHookReturn = {
   // Core
   data: null as Record<string, unknown> | null,
+  analysisContext: { symbol: 'AAPL', period: '1y' },
   error: null as string | null,
   loading: false,
   period: '1y',
@@ -75,11 +76,11 @@ vi.mock('@/features/pricing/components/PricingResults', () => ({
 }));
 
 // Mock report helpers so tests don't open real print windows or interact with DOM
-const mockBuildReportHtml = vi.fn(() => '<html>report</html>');
+const mockBuildReportHtml = vi.fn<(input: unknown) => string>(() => '<html>report</html>');
 const mockOpenPrintWindow = vi.fn(() => true);
 const mockBuildAuditPayload = vi.fn(() => ({ symbol: 'TEST' }));
 vi.mock('@/features/pricing/lib/report', () => ({
-  buildPricingResearchReportHtml: (input: unknown) => { mockBuildReportHtml(); return '<html>' + String(input ?? '') + '</html>'; },
+  buildPricingResearchReportHtml: (input: unknown) => mockBuildReportHtml(input),
   openPricingResearchPrintWindow: (html: unknown) => { mockOpenPrintWindow(); return Boolean(html); },
   buildPricingResearchAuditPayload: (input: unknown) => { mockBuildAuditPayload(); return input; },
 }));
@@ -100,6 +101,8 @@ beforeEach(() => {
   mockHookReturn.data = null;
   mockHookReturn.error = null;
   mockHookReturn.loading = false;
+  mockHookReturn.symbol = '';
+  mockHookReturn.period = '1y';
 });
 
 describe('PricingAnalysisPage', () => {
@@ -157,13 +160,15 @@ describe('PricingAnalysisPage', () => {
     expect(screen.queryByTestId('pricing-export-button')).not.toBeInTheDocument();
   });
 
-  it('export button is present and enabled when data is available, and triggers report helpers', () => {
+  it('exports the analyzed symbol and period after the search controls are edited', () => {
     mockHookReturn.data = {
       symbol: 'AAPL',
       gap_analysis: { gap_pct: -0.1 },
       factor_model: {},
       valuation: {},
     };
+    mockHookReturn.symbol = 'MSFT';
+    mockHookReturn.period = '2y';
     mockBuildReportHtml.mockClear();
     mockOpenPrintWindow.mockClear();
     renderPage();
@@ -172,6 +177,9 @@ describe('PricingAnalysisPage', () => {
     expect(exportBtn).not.toBeDisabled();
     fireEvent.click(exportBtn);
     expect(mockBuildReportHtml).toHaveBeenCalledOnce();
+    expect(mockBuildReportHtml).toHaveBeenCalledWith({
+      symbol: 'AAPL', period: '1y', analysis: mockHookReturn.data,
+    });
     expect(mockOpenPrintWindow).toHaveBeenCalledOnce();
   });
 });

@@ -199,6 +199,20 @@ describe('usePricingWorkbenchActions', () => {
       expect(mockAddResearchTaskSnapshot).not.toHaveBeenCalled();
     });
 
+    it('does not append the new symbol to a task saved for a different symbol', async () => {
+      mockCreateResearchTask.mockResolvedValueOnce({ id: 'task-aapl' });
+      const { result, rerender } = renderHook(usePricingWorkbenchActions, {
+        initialProps: makeProps(),
+      });
+      await act(() => result.current.saveTask());
+      expect(result.current.savedTaskId).toBe('task-aapl');
+
+      rerender(makeProps({ mergedContext: { ...SAMPLE_CONTEXT, symbol: 'MSFT' } }));
+      expect(result.current.savedTaskId).toBe('');
+      await act(() => result.current.updateSnapshot());
+      expect(mockAddResearchTaskSnapshot).not.toHaveBeenCalled();
+    });
+
     it('calls onUpdateSnapshotSuccess callback', async () => {
       const onUpdateSnapshotSuccess = vi.fn();
       mockCreateResearchTask.mockResolvedValueOnce({ id: 'task-ucb' });
