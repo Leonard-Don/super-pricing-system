@@ -7,7 +7,7 @@
  * Placed in WorkbenchPage below the board/detail grid.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useDailyBriefing, {
   type UseDailyBriefingProps,
   type ShareArtifacts,
@@ -70,7 +70,6 @@ export default function DailyBriefingCluster({
     dailyBriefingEmailCcRecipients: briefing.dailyBriefingEmailCcRecipients,
     dailyBriefingPreviewSeed: briefing.dailyBriefingPreviewSeed,
     setDailyBriefingPreviewSeed: briefing.setDailyBriefingPreviewSeed,
-    setDailyBriefingPdfExporting: briefing.setDailyBriefingPdfExporting,
     filters,
     selectedTask,
     selectedTaskId,
@@ -92,17 +91,13 @@ export default function DailyBriefingCluster({
   // ── Preview open state (derived from previewSeed) ─────────────────────────
   const previewOpen = Boolean(briefing.dailyBriefingPreviewSeed);
 
-  // ── PDF export handler wrapping the sharing hook ──────────────────────────
-  const handleExportPdf = () => {
-    void sharing.handleExportDailyBriefingPdf();
-  };
+  const [previewError, setPreviewError] = useState('');
 
   // ── Copy / download handlers (fire and ignore result — toast would be added by parent) ──
   const handleCopyHtml = () => { void sharing.handleCopyDailyBriefingHtml(); };
   const handleCopyEmailBody = () => { void sharing.handleCopyDailyBriefingEmailBody(); };
   const handleCopyEmailSubject = () => { void sharing.handleCopyDailyBriefingEmailSubject(); };
   const handleDownloadHtml = () => { sharing.handleDownloadDailyBriefingHtml(); };
-  const handleOpenEmailTemplatePage = () => { sharing.handleOpenDailyBriefingEmailTemplatePage(); };
   const handleOpenMailDraft = () => { sharing.handleOpenDailyBriefingMailDraft(); };
 
   return (
@@ -117,16 +112,19 @@ export default function DailyBriefingCluster({
         artifacts={sharing.dailyBriefingPreviewArtifacts}
         mailDraftStatus={sharing.dailyBriefingPreviewMailDraftStatus}
         canOpenMailDraft={sharing.canOpenDailyBriefingPreviewMailDraft}
-        pdfExporting={briefing.dailyBriefingPdfExporting}
-        onClose={sharing.handleCloseDailyBriefingPreviewDrawer}
+        actionError={previewError}
+        onClose={() => {
+          setPreviewError('');
+          sharing.handleCloseDailyBriefingPreviewDrawer();
+        }}
         onRefresh={sharing.handleRefreshDailyBriefingPreview}
         onCopyHtml={handleCopyHtml}
         onCopyEmailSubject={handleCopyEmailSubject}
         onCopyEmailBody={handleCopyEmailBody}
         onDownloadHtml={handleDownloadHtml}
-        onOpenEmailTemplatePage={handleOpenEmailTemplatePage}
+        onOpenEmailTemplatePage={() => setPreviewError(sharing.handleOpenDailyBriefingEmailTemplatePage().message)}
         onOpenMailDraft={handleOpenMailDraft}
-        onExportPdf={handleExportPdf}
+        onExportPdf={() => setPreviewError(sharing.handleExportDailyBriefingPdf().message)}
       />
     </div>
   );

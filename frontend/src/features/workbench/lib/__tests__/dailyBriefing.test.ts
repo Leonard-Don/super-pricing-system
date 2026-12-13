@@ -2,7 +2,7 @@
  * TDD: daily-briefing builder tests.
  * Written BEFORE the implementation files exist — they should fail until ported.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 
 import {
   buildWorkbenchDailyBriefingText,
@@ -18,7 +18,7 @@ import {
   formatWorkbenchDailyBriefingExportedAt,
 } from '../dailyBriefing';
 
-import { mountDailyBriefingShareContainer } from '../dailyBriefingHelpers';
+import { openDailyBriefingDocument } from '../dailyBriefingHelpers';
 
 // ---------------------------------------------------------------------------
 // Minimal briefing payload used across tests
@@ -331,52 +331,41 @@ describe('buildWorkbenchDailyBriefingFilename', () => {
 });
 
 // ---------------------------------------------------------------------------
-// mountDailyBriefingShareContainer — DOMPurify XSS fix
+// openDailyBriefingDocument
 // ---------------------------------------------------------------------------
-describe('mountDailyBriefingShareContainer (DOMPurify sanitization)', () => {
-  let cleanup: (() => void) | undefined;
+describe('openDailyBriefingDocument', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
 
-  afterEach(() => {
-    cleanup?.();
-    cleanup = undefined;
+  it('reports a blocked window', () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    expect(openDailyBriefingDocument('<p>简报</p>', 'briefing')).toBe(false);
   });
 
-  it('mounts a container and returns a cleanup function', () => {
-    const documentHtml = '<html><body><p>Hello</p></body></html>';
-    cleanup = mountDailyBriefingShareContainer(documentHtml);
-    const container = document.querySelector('[data-testid="daily-briefing-pdf-source"]');
-    expect(container).not.toBeNull();
-    expect(typeof cleanup).toBe('function');
-  });
+  it('prints the sanitized, visible report with its original link', async () => {
+    const previewDocument = document.implementation.createHTMLDocument();
+    Object.defineProperty(previewDocument, 'fonts', { value: { ready: Promise.resolve() } });
+    const previewWindow = {
+      opener: window as Window | null,
+      document: previewDocument,
+      focus: vi.fn(),
+      print: vi.fn(),
+      requestAnimationFrame: (callback: FrameRequestCallback) => callback(0),
+    };
+    vi.spyOn(window, 'open').mockReturnValue(previewWindow as unknown as Window);
+    const html = `<html lang="zh-CN">
+      <head><style>@media print { body { color: black } }</style></head>
+      <body><p>当前焦点 AAPL</p><a href="/workbench?taskId=abc">打开工作台</a>
+      <script>window.__xss=true;</script><img src="x" onerror="window.__xss=true"></body>
+      </html>`;
 
-  it('removes the container when cleanup is called', () => {
-    const documentHtml = '<html><body><p>Hello</p></body></html>';
-    const unmount = mountDailyBriefingShareContainer(documentHtml);
-    unmount();
-    const container = document.querySelector('[data-testid="daily-briefing-pdf-source"]');
-    expect(container).toBeNull();
-  });
-
-  it('strips <script> tags via DOMPurify before assigning to innerHTML', () => {
-    const maliciousHtml = '<html><body><div id="content"><script>window.__xss=true;</script><p>safe text</p></div></body></html>';
-    cleanup = mountDailyBriefingShareContainer(maliciousHtml);
-    const container = document.querySelector('[data-testid="daily-briefing-pdf-source"]');
-    expect(container).not.toBeNull();
-    // Script element must NOT appear in the mounted container
-    expect(container!.querySelector('script')).toBeNull();
-    // Safe content must still be present
-    expect(container!.textContent).toContain('safe text');
-  });
-
-  it('strips onerror event attributes via DOMPurify', () => {
-    const xssPayload = '<html><body><img src="x" onerror="window.__xss2=true" /></body></html>';
-    cleanup = mountDailyBriefingShareContainer(xssPayload);
-    const container = document.querySelector('[data-testid="daily-briefing-pdf-source"]');
-    expect(container).not.toBeNull();
-    const img = container!.querySelector('img');
-    // onerror attribute must be stripped
-    if (img) {
-      expect(img.getAttribute('onerror')).toBeNull();
-    }
+    expect(openDailyBriefingDocument(html, 'briefing-aapl')).toBe(true);
+    await previewDocument.fonts.ready;
+    expect(previewWindow.opener).toBeNull();
+    expect(previewDocument.title).toBe('briefing-aapl');
+    expect(previewDocument.body.textContent).toContain('当前焦点 AAPL');
+    expect(previewDocument.body.querySelector('a')?.getAttribute('href')).toBe('/workbench?taskId=abc');
+    expect(previewDocument.body.querySelector('script, [onerror]')).toBeNull();
+    expect(previewDocument.head.querySelector('style')?.textContent).toContain('@media print');
+    expect(previewWindow.print).toHaveBeenCalledOnce();
   });
 });

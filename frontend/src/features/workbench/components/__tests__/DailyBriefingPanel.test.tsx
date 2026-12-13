@@ -63,7 +63,6 @@ const baseBriefing = {
   dailyBriefingDeliveryHistory: [],
   activeDailyBriefingEmailPresetId: 'preset-1',
   dailyBriefingDefaultEmailPresetId: '',
-  dailyBriefingPdfExporting: false,
   dailyBriefingPreviewSeed: null,
   dailyBriefingRetryingRecordId: '',
   setDailyBriefingDistributionEnabled: mockSetDailyBriefingDistributionEnabled,
