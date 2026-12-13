@@ -36,8 +36,7 @@ export interface DailyBriefingPreviewDrawerProps {
   mailDraftStatus: string;
   /** Whether the mailto URL is usable (recipients set) */
   canOpenMailDraft: boolean;
-  /** PDF export in-progress flag */
-  pdfExporting: boolean;
+  actionError: string;
   onClose: () => void;
   onRefresh: () => void;
   onCopyHtml: () => void;
@@ -58,7 +57,7 @@ export default function DailyBriefingPreviewDrawer({
   artifacts,
   mailDraftStatus,
   canOpenMailDraft,
-  pdfExporting,
+  actionError,
   onClose,
   onRefresh,
   onCopyHtml,
@@ -151,6 +150,7 @@ export default function DailyBriefingPreviewDrawer({
             size="sm"
             variant="ghost"
             onClick={onOpenEmailTemplatePage}
+            disabled={!artifacts}
           >
             <ExternalLink className="mr-1.5 size-3.5" />
             打开邮件模板页
@@ -173,12 +173,13 @@ export default function DailyBriefingPreviewDrawer({
             size="sm"
             variant="default"
             onClick={onExportPdf}
-            disabled={pdfExporting}
+            disabled={!artifacts}
           >
             <FileText className="mr-1.5 size-3.5" />
-            {pdfExporting ? '导出中…' : '导出 PDF'}
+            打印 / 保存 PDF
           </Button>
         </div>
+        {actionError && <p role="alert" className="px-4 py-2 text-sm text-neg">{actionError}</p>}
 
         {/* ── Content ── */}
         {artifacts ? (
@@ -188,9 +189,6 @@ export default function DailyBriefingPreviewDrawer({
           >
             {/* Meta info */}
             <div className="flex flex-col gap-1 border-b border-border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">
-                当前分享卡片 HTML、PDF 与下载文件共用这份内容。
-              </p>
               <p>
                 <span className="font-medium">导出时间：</span>
                 {artifacts.exportedAtLabel || '未生成'}

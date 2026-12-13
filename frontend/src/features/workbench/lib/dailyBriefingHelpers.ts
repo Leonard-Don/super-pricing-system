@@ -1,11 +1,6 @@
 /**
  * Daily briefing helpers — TypeScript port of
  * frontend/src/components/research-workbench/dailyBriefingHelpers.js
- *
- * SECURITY FIX: mountDailyBriefingShareContainer previously assigned
- * untrusted HTML directly to `contentElement.innerHTML`.  That raw assignment
- * is an XSS vector flagged in the codebase security assessment.  The TS port
- * sanitizes with DOMPurify.sanitize() before any innerHTML assignment.
  */
 
 import DOMPurify from 'dompurify';
@@ -379,47 +374,31 @@ export function formatWorkbenchTaskPreview(task: Record<string, unknown> | null 
   return [meta, title].filter(Boolean).join(' · ');
 }
 
-// ---------------------------------------------------------------------------
-// mountDailyBriefingShareContainer
-//
-// SECURITY: The original JS assigned `innerHTML` without sanitization.
-// This port sanitizes with DOMPurify.sanitize() before every innerHTML write.
-// ---------------------------------------------------------------------------
+export function openDailyBriefingDocument(documentHtml: string, printTitle?: string): boolean {
+  const previewWindow = window.open('', '_blank');
+  if (!previewWindow) return false;
 
-export function mountDailyBriefingShareContainer(documentHtml: string): () => void {
-  if (typeof document === 'undefined') {
-    return () => {};
+  previewWindow.opener = null;
+  const parsed = new DOMParser().parseFromString(documentHtml, 'text/html');
+  const preview = previewWindow.document;
+  preview.open();
+  preview.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">');
+  preview.close();
+  preview.documentElement.lang = parsed.documentElement.lang;
+  preview.title = printTitle ?? parsed.title;
+  const style = preview.createElement('style');
+  style.textContent = parsed.head.querySelector('style')?.textContent ?? '';
+  preview.head.append(style);
+  preview.body.replaceChildren(DOMPurify.sanitize(parsed.body.innerHTML, { RETURN_DOM_FRAGMENT: true }));
+  previewWindow.focus();
+
+  if (printTitle) {
+    // Wait for layout and font selection so the browser can embed Chinese text.
+    previewWindow.requestAnimationFrame(() => {
+      void preview.fonts.ready.then(() => {
+        if (!previewWindow.closed) previewWindow.print();
+      });
+    });
   }
-
-  const parser = typeof DOMParser !== 'undefined' ? new DOMParser() : null;
-  const parsedDocument = parser ? parser.parseFromString(documentHtml, 'text/html') : null;
-
-  const container = document.createElement('div');
-  container.setAttribute('data-testid', 'daily-briefing-pdf-source');
-  container.style.position = 'fixed';
-  container.style.left = '-10000px';
-  container.style.top = '0';
-  container.style.width = '920px';
-  container.style.opacity = '0';
-  container.style.pointerEvents = 'none';
-  container.style.zIndex = '-1';
-  container.style.background = '#f8fafc';
-
-  const styleElement = document.createElement('style');
-  // Style content is not user-controlled HTML (it's CSS text); textContent is safe.
-  styleElement.textContent = parsedDocument?.querySelector('style')?.textContent ?? '';
-  container.appendChild(styleElement);
-
-  const contentElement = document.createElement('div');
-  // SECURITY FIX: sanitize before assigning to innerHTML
-  const rawHtml = parsedDocument?.body?.innerHTML ?? documentHtml;
-  contentElement.innerHTML = DOMPurify.sanitize(rawHtml);
-  container.appendChild(contentElement);
-  document.body.appendChild(container);
-
-  return () => {
-    if (container.parentNode) {
-      container.parentNode.removeChild(container);
-    }
-  };
+  return true;
 }

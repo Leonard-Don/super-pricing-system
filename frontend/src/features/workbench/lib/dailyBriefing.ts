@@ -642,6 +642,14 @@ const buildRealtimeShareDocument = (title: string, bodyHtml: string): string => 
         body { padding: 18px; }
         .share-card { padding: 22px; border-radius: 22px; }
       }
+      @page { size: A4; margin: 14mm; }
+      @media print {
+        body { min-height: 0; padding: 0; background: #fff; }
+        .share-card { padding: 0; border: 0; box-shadow: none; backdrop-filter: none; }
+        .metric { break-inside: avoid; }
+        h1, h2, .note strong, .anomaly strong { break-after: avoid; }
+        .note, .anomaly { overflow-wrap: anywhere; }
+      }
     </style>
   </head>
   <body>

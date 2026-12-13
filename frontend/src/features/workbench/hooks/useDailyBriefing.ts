@@ -123,7 +123,6 @@ function useDailyBriefing({
   const [dailyBriefingDefaultEmailPresetId, setDailyBriefingDefaultEmailPresetId] = useState(
     () => readDailyBriefingLocalValue(DAILY_BRIEFING_DEFAULT_EMAIL_PRESET_STORAGE_KEY),
   );
-  const [dailyBriefingPdfExporting, setDailyBriefingPdfExporting] = useState(false);
   const [dailyBriefingPreviewSeed, setDailyBriefingPreviewSeed] = useState<string | null>(null);
   const [dailyBriefingEmailCcRecipients, setDailyBriefingEmailCcRecipients] = useState(
     () => readDailyBriefingLocalValue(DAILY_BRIEFING_CC_STORAGE_KEY),
@@ -762,7 +761,6 @@ function useDailyBriefing({
   return {
     // state values
     dailyBriefingDefaultEmailPresetId,
-    dailyBriefingPdfExporting,
     dailyBriefingPreviewSeed,
     dailyBriefingEmailCcRecipients,
     dailyBriefingEmailPresets,
@@ -782,7 +780,6 @@ function useDailyBriefing({
     dailyBriefingSending,
     dailyBriefingLastOpStatus,
     // setters used by UI inputs / preview drawer
-    setDailyBriefingPdfExporting,
     setDailyBriefingPreviewSeed,
     setDailyBriefingEmailCcRecipients,
     setDailyBriefingEmailRecipients,

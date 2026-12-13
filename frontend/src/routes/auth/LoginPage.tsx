@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, type Path } from 'react-router-dom';
 import api, { withTimeoutProfile } from '@/services/api/core';
 import { useAuth } from '@/auth/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,11 @@ import { GlassPanel, TacticalBackdrop, Reveal } from '@/components/command';
 export default function LoginPage() {
   const { setSession } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: Path } | null)?.from;
+  const workspace = typeof from?.pathname === 'string' && from.pathname.startsWith('/') && !from.pathname.startsWith('//')
+    ? { pathname: from.pathname, search: from.search, hash: from.hash }
+    : '/pricing';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -26,7 +31,7 @@ export default function LoginPage() {
         withTimeoutProfile('standard'),
       );
       setSession(res.data);
-      navigate('/pricing', { replace: true });
+      navigate(workspace, { replace: true });
     } catch (err) {
       setError((err as { userMessage?: string }).userMessage ?? '登录失败');
     } finally {
@@ -71,6 +76,9 @@ export default function LoginPage() {
             >
               {busy ? '登录中…' : '登录'}
             </Button>
+            <Link to={workspace} replace className="text-center text-sm text-primary hover:underline">
+              以访客继续
+            </Link>
           </form>
         </GlassPanel>
       </Reveal>

@@ -3,7 +3,7 @@
  * frontend/src/components/research-workbench/useDailyBriefingSharing.js
  *
  * Composes share artifacts from lib/dailyBriefing builders, handles
- * clipboard copy, HTML download, lazy-loaded jsPDF export, share pop-up
+ * clipboard copy, HTML download, browser printing, share pop-up
  * windows, and preview-drawer state.
  *
  * No antd `message` dependency — status is exposed via callback props so the
@@ -25,7 +25,7 @@ import {
   DAILY_BRIEFING_BRAND_LABEL,
   formatDailyBriefingExportedAt,
   formatWorkbenchTaskPreview,
-  mountDailyBriefingShareContainer,
+  openDailyBriefingDocument,
 } from '@/features/workbench/lib/dailyBriefingHelpers';
 import { buildWorkbenchLink } from '@/features/godeye/lib/researchContext';
 
@@ -89,7 +89,6 @@ export interface UseDailyBriefingSharingProps {
   setDailyBriefingPreviewSeed: (
     updater: string | null | ((current: string | null) => string | null),
   ) => void;
-  setDailyBriefingPdfExporting: (value: boolean) => void;
   // outer workbench context
   filters: WorkbenchFilters;
   selectedTask?: SelectedTask | null;
@@ -112,7 +111,6 @@ function useDailyBriefingSharing({
   dailyBriefingEmailCcRecipients,
   dailyBriefingPreviewSeed,
   setDailyBriefingPreviewSeed,
-  setDailyBriefingPdfExporting,
   filters,
   selectedTask,
   selectedTaskId,
@@ -343,38 +341,15 @@ function useDailyBriefingSharing({
 
   // ---- Pop-up window handlers -----------------------------------------------
 
-  const handleOpenDailyBriefingShareCard = (): { ok: boolean; message: string } => {
-    if (typeof window === 'undefined' || typeof window.open !== 'function') {
-      return { ok: false, message: '当前环境不支持分享卡片预览' };
-    }
-
-    const { briefingDocument } = buildDailyBriefingShareArtifacts();
-    const shareWindow = window.open('', '_blank', 'noopener,noreferrer,width=960,height=760');
-
-    if (!shareWindow?.document) {
-      return { ok: false, message: '分享窗口被浏览器拦截了，请允许弹窗后重试' };
-    }
-
-    shareWindow.document.write(briefingDocument);
-    shareWindow.document.close();
-    return { ok: true, message: '' };
-  };
-
   const handleOpenDailyBriefingEmailTemplatePage = (): { ok: boolean; message: string } => {
     if (typeof window === 'undefined' || typeof window.open !== 'function') {
       return { ok: false, message: '当前环境不支持邮件模板页预览' };
     }
 
-    const { emailDocument } = buildDailyBriefingShareArtifacts();
-    const emailWindow = window.open('', '_blank', 'noopener,noreferrer,width=980,height=820');
-
-    if (!emailWindow?.document) {
-      return { ok: false, message: '邮件模板窗口被浏览器拦截了，请允许弹窗后重试' };
-    }
-
-    emailWindow.document.write(emailDocument);
-    emailWindow.document.close();
-    return { ok: true, message: '' };
+    const { emailDocument } = dailyBriefingPreviewArtifacts ?? buildDailyBriefingShareArtifacts();
+    return openDailyBriefingDocument(emailDocument)
+      ? { ok: true, message: '' }
+      : { ok: false, message: '邮件模板窗口被浏览器拦截了，请允许弹窗后重试' };
   };
 
   const handleOpenDailyBriefingMailDraft = (): { ok: boolean; message: string } => {
@@ -409,7 +384,7 @@ function useDailyBriefingSharing({
       return { ok: false, message: '当前环境不支持下载 HTML 简报' };
     }
 
-    const { briefingDocument } = buildDailyBriefingShareArtifacts();
+    const { briefingDocument } = dailyBriefingPreviewArtifacts ?? buildDailyBriefingShareArtifacts();
     const filename = buildWorkbenchDailyBriefingFilename({
       symbol: selectedTask?.symbol ?? '',
       taskId: selectedTaskId,
@@ -433,67 +408,21 @@ function useDailyBriefingSharing({
 
   // ---- PDF export -----------------------------------------------------------
 
-  const handleExportDailyBriefingPdf = async (): Promise<{ ok: boolean; message: string }> => {
+  const handleExportDailyBriefingPdf = (): { ok: boolean; message: string } => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return { ok: false, message: '当前环境不支持导出 PDF 简报' };
     }
 
-    const { briefingDocument } = buildDailyBriefingShareArtifacts();
+    const { briefingDocument } = dailyBriefingPreviewArtifacts ?? buildDailyBriefingShareArtifacts();
     const filename = buildWorkbenchDailyBriefingFilename({
       extension: 'pdf',
       symbol: selectedTask?.symbol ?? '',
       taskId: selectedTaskId,
     });
 
-    setDailyBriefingPdfExporting(true);
-    try {
-      // Lazy-load jsPDF to keep the main bundle lean
-      const { jsPDF } = await import('jspdf');
-      const cleanup = mountDailyBriefingShareContainer(briefingDocument);
-
-      try {
-        const pdf = new jsPDF({
-          orientation: 'portrait',
-          unit: 'pt',
-          format: 'a4',
-        });
-
-        await new Promise<void>((resolve, reject) => {
-          try {
-            const pdfSourceEl = document.querySelector(
-              '[data-testid="daily-briefing-pdf-source"]',
-            );
-            if (!pdfSourceEl) {
-              reject(new Error('PDF source element not found'));
-              return;
-            }
-            pdf.html(pdfSourceEl as HTMLElement, {
-              autoPaging: 'text',
-              callback: () => resolve(),
-              html2canvas: {
-                backgroundColor: '#f8fafc',
-                scale: 1,
-                useCORS: true,
-              },
-              margin: [24, 24, 24, 24],
-              width: 547,
-              windowWidth: 920,
-            });
-          } catch (err) {
-            reject(err);
-          }
-        });
-
-        pdf.save(filename);
-        return { ok: true, message: `PDF 简报已下载：${filename}` };
-      } finally {
-        cleanup();
-      }
-    } catch {
-      return { ok: false, message: '导出 PDF 简报失败，请稍后重试' };
-    } finally {
-      setDailyBriefingPdfExporting(false);
-    }
+    return openDailyBriefingDocument(briefingDocument, filename.replace(/\.pdf$/, ''))
+      ? { ok: true, message: '' }
+      : { ok: false, message: '打印窗口被浏览器拦截了，请允许弹窗后重试' };
   };
 
   // ---- Preview drawer handlers -----------------------------------------------
@@ -536,7 +465,6 @@ function useDailyBriefingSharing({
     handleCopyDailyBriefingHtml,
     handleCopyDailyBriefingEmailBody,
     handleCopyDailyBriefingEmailSubject,
-    handleOpenDailyBriefingShareCard,
     handleOpenDailyBriefingEmailTemplatePage,
     handleOpenDailyBriefingMailDraft,
     handleDownloadDailyBriefingHtml,
