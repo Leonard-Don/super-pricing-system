@@ -377,6 +377,27 @@ def test_pricing_gap_analysis_endpoint_redacts_analyzer_errors(monkeypatch):
     assert response.json() == {"detail": "Pricing analysis failed"}
 
 
+def test_pricing_gap_analysis_rejects_empty_models_and_can_retry(monkeypatch):
+    analyzer = PricingGapAnalyzer()
+    attempts = iter([{"error": "temporary provider failure"}, {"fair_value": {"mid": 42}}])
+    monkeypatch.setattr(analyzer.valuation_model, "analyze", lambda symbol: next(attempts))
+    monkeypatch.setattr(analyzer.pricing_engine, "analyze", lambda symbol, period: {})
+    monkeypatch.setattr(analyzer.people_analyzer, "analyze", lambda *args: {})
+    monkeypatch.setattr(analyzer, "_load_alt_context", lambda symbol: {})
+    client = _build_client(monkeypatch)
+    client.app.dependency_overrides[pricing._get_gap_analyzer] = lambda: analyzer
+
+    for symbol in ("   ", "ZZZZINVALID777"):
+        assert client.post("/pricing/gap-analysis", json={"symbol": symbol}).status_code == 422
+    params = {"symbol": " BABA ", "period": "1y"}
+    first = client.post("/pricing/gap-analysis", json=params)
+    assert first.status_code == 422
+    assert "暂无可用" in first.json()["detail"]
+    second = client.post("/pricing/gap-analysis", json=params)
+    assert second.status_code == 200
+    assert second.json()["valuation"]["fair_value"]["mid"] == 42
+
+
 def test_pricing_gap_analysis_endpoint_error_envelope_redacts_internal_details(monkeypatch):
     """Unexpected analyzer errors must not expose traceback text, request fields,
     or implementation-only details (local file paths, exception class names) in the
@@ -739,7 +760,7 @@ def test_pricing_gap_analyzer_reuses_recent_analysis_cache():
     class StubValuationModel:
         def analyze(self, symbol):
             call_counts["valuation"] += 1
-            return {"company_name": "Apple Inc.", "sector": "Technology"}
+            return {"company_name": "Apple Inc.", "sector": "Technology", "fair_value": {"mid": 123.4}}
 
     class StubPeopleAnalyzer:
         def analyze(self, symbol, company_name, sector):

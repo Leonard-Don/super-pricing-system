@@ -13,8 +13,8 @@ type ResearchTasksResponse =
 type ResearchTaskCreateBody =
   paths['/research-workbench/tasks']['post']['requestBody']['content']['application/json'];
 
-type ResearchTaskCreateResponse =
-  paths['/research-workbench/tasks']['post']['responses'][200]['content']['application/json'];
+type CreatedResearchTask = { id: string };
+type ResearchTaskCreateResponse = { success: boolean; data?: CreatedResearchTask };
 
 type ResearchTaskGetResponse =
   paths['/research-workbench/tasks/{task_id}']['get']['responses'][200]['content']['application/json'];
@@ -95,13 +95,17 @@ export const getResearchTasks = async (
  */
 export const createResearchTask = async (
   payload: ResearchTaskCreateBody,
-): Promise<ResearchTaskCreateResponse> => {
+): Promise<CreatedResearchTask> => {
   const response = await api.post<ResearchTaskCreateResponse>(
     '/research-workbench/tasks',
     payload,
     withTimeoutProfile('workbench'),
   );
-  return response.data;
+  const task = response.data?.data;
+  if (response.data?.success !== true || typeof task?.id !== 'string' || !task.id) {
+    throw new Error('研究工作台未返回任务编号');
+  }
+  return task;
 };
 
 /**

@@ -131,15 +131,15 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
   const [baselineTime, setBaselineTime] = React.useState('');
   const [comparisonTime, setComparisonTime] = React.useState('');
   const [saving, setSaving] = React.useState(false);
-  const [saved, setSaved] = React.useState<{ pair: string; taskId: string }>();
+  const [savedTaskIds, setSavedTaskIds] = React.useState<Record<string, string>>({});
   const [saveError, setSaveError] = React.useState(false);
   const baseline = rows.find((row) => row.timestamp === baselineTime) ?? rows[1];
   const comparison = rows.find((row) => row.timestamp === comparisonTime) ?? rows[0];
   const selectedPair = JSON.stringify([baseline.timestamp, comparison.timestamp]);
-  const savedTask = saved?.pair === selectedPair ? saved : undefined;
+  const savedTaskId = savedTaskIds[selectedPair];
 
   async function saveComparison() {
-    if (!symbol || saving || baseline === comparison || savedTask) return;
+    if (!symbol || saving || baseline === comparison || savedTaskId) return;
     setSaving(true);
     setSaveError(false);
     try {
@@ -158,10 +158,7 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
           saved_at: '',
         },
       });
-      if (typeof task !== 'object' || task === null || !('id' in task) || typeof task.id !== 'string' || !task.id) {
-        throw new Error('研究工作台未返回任务编号');
-      }
-      setSaved({ pair: selectedPair, taskId: task.id });
+      setSavedTaskIds((previous) => ({ ...previous, [selectedPair]: task.id }));
     } catch {
       setSaveError(true);
     } finally {
@@ -194,15 +191,15 @@ function SnapshotComparison({ rows, symbol }: { rows: ValuationHistoryRow[]; sym
           <Button
             type="button"
             variant="outline"
-            disabled={saving || baseline === comparison || Boolean(savedTask)}
+            disabled={saving || baseline === comparison || Boolean(savedTaskId)}
             onClick={() => void saveComparison()}
           >
             {saving ? '保存中…' : '保存对比到研究工作台'}
           </Button>
-          {savedTask && (
+          {savedTaskId && (
             <span role="status">
               已保存到研究工作台{' '}
-              <a className="underline underline-offset-2" href={buildWorkbenchLink({ taskId: savedTask.taskId })}>
+              <a className="underline underline-offset-2" href={buildWorkbenchLink({ taskId: savedTaskId })}>
                 打开已保存的对比
               </a>
             </span>

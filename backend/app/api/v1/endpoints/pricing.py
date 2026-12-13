@@ -10,7 +10,7 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from src.analytics.asset_pricing import AssetPricingEngine
 from src.analytics.valuation_model import ValuationModel
@@ -31,7 +31,9 @@ PUBLIC_PRICING_ERROR_DETAIL = "Pricing analysis failed"
 
 # 请求模型
 class PricingRequest(BaseModel):
-    symbol: str = Field(..., description="股票代码，如 AAPL")
+    symbol: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12)] = Field(
+        ..., description="股票代码，如 AAPL"
+    )
     period: str = Field(default="1y", description="分析周期: 6mo, 1y, 2y, 3y, 5y")
 
 class ValuationRequest(BaseModel):
@@ -139,11 +141,16 @@ async def gap_analysis(
 
     整合因子模型和估值模型，分析市价 vs 内在价值的偏差及驱动因素
     """
-    return await _run_pricing_action(
+    result = await _run_pricing_action(
         "定价差异分析",
         request.symbol,
         lambda: analyzer.analyze(request.symbol, request.period),
     )
+    if result.get("error_code") == "NO_PRICING_DATA":
+        raise HTTPException(status_code=422, detail=result["error"])
+    if result.get("error"):
+        raise HTTPException(status_code=500, detail=PUBLIC_PRICING_ERROR_DETAIL)
+    return result
 
 
 def _capture_screener_rankings(results: dict) -> None:

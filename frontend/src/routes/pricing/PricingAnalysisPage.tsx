@@ -70,6 +70,7 @@ export default function PricingAnalysisPage(): React.JSX.Element {
   const {
     // Core state
     data,
+    analysisContext,
     error,
     loading,
     period,
@@ -114,26 +115,28 @@ export default function PricingAnalysisPage(): React.JSX.Element {
   } = usePricingResearchData();
 
   // ── Credibility state ───────────────────────────────────────────────────────
-  const [pricingCred, setPricingCred] = React.useState<CredibilityResponse | undefined>(undefined);
+  const [pricingCred, setPricingCred] = React.useState<{ symbol: string; response: CredibilityResponse }>();
   const [screenerCred, setScreenerCred] = React.useState<CredibilityResponse | undefined>(undefined);
+  const analyzedSymbol = analysisContext?.symbol ?? '';
+  const analyzedPeriod = analysisContext?.period ?? '';
 
   // Fetch per-stock credibility whenever a result is available for a symbol.
   // We don't call setPricingCred synchronously in the effect body to satisfy
   // the react-hooks/set-state-in-effect lint rule; instead we guard with the
   // cancelled flag so only async callbacks update state.
   React.useEffect(() => {
-    if (!data || !symbol) return;
+    if (!analyzedSymbol) return;
     let cancelled = false;
     void (async () => {
       try {
-        const resp = await fetchPricingCredibility(symbol);
-        if (!cancelled) setPricingCred(resp);
+        const response = await fetchPricingCredibility(analyzedSymbol);
+        if (!cancelled) setPricingCred({ symbol: analyzedSymbol, response });
       } catch {
         // Silently ignore — panel stays in skeleton/empty state
       }
     })();
     return () => { cancelled = true; };
-  }, [data, symbol]);
+  }, [analyzedSymbol]);
 
   // Fetch screener credibility once on mount (static endpoint)
   React.useEffect(() => {
@@ -154,27 +157,29 @@ export default function PricingAnalysisPage(): React.JSX.Element {
   // Secondary (audit JSON): PricingSearchPanel.onExport is a single-action slot;
   // wire audit JSON via a separate mechanism if a dedicated button is added later.
   const handleExportReport = React.useCallback(() => {
-    if (!data) return;
+    if (!data || !analyzedSymbol) return;
     const reportHtml = buildPricingResearchReportHtml({
-      symbol,
-      period,
+      symbol: analyzedSymbol,
+      period: analyzedPeriod,
       analysis: data,
     });
     const opened = openPricingResearchPrintWindow(reportHtml);
     // Fallback: if popup was blocked, export audit JSON instead.
     if (!opened) {
-      const auditPayload = buildPricingResearchAuditPayload({ symbol, period, analysis: data });
-      exportToJSON(auditPayload, `pricing_${symbol}`);
+      const auditPayload = buildPricingResearchAuditPayload({
+        symbol: analyzedSymbol, period: analyzedPeriod, analysis: data,
+      });
+      exportToJSON(auditPayload, `pricing_${analyzedSymbol}`);
     }
-  }, [data, period, symbol]);
+  }, [analyzedPeriod, analyzedSymbol, data]);
 
   // ── Workbench save ──────────────────────────────────────────────────────────
   // Context passed to buildPricingWorkbenchPayload.  The pricing page does not
   // maintain a full "mergedContext" object (that was a P1 deferred item); we
   // synthesise one here from the available state.
   const mergedContext = React.useMemo(
-    () => ({ symbol, period, source: 'manual' } as Record<string, unknown>),
-    [symbol, period],
+    () => ({ symbol: analyzedSymbol, source: 'manual' }),
+    [analyzedSymbol],
   );
 
   const {
@@ -186,7 +191,7 @@ export default function PricingAnalysisPage(): React.JSX.Element {
   } = usePricingWorkbenchActions({
     data: data ?? null,
     mergedContext,
-    period,
+    period: analyzedPeriod,
   });
 
   return (
@@ -239,7 +244,7 @@ export default function PricingAnalysisPage(): React.JSX.Element {
           hotSymbols={hotSymbols}
           suggestions={suggestions}
           data={data}
-          onExport={data ? handleExportReport : undefined}
+          onExport={data && !loading ? handleExportReport : undefined}
         />
       </section>
       </Reveal>
@@ -331,7 +336,7 @@ export default function PricingAnalysisPage(): React.JSX.Element {
       {data && !loading && (
         <section>
           <p className="text-xs uppercase tracking-wider text-muted-foreground font-medium mb-2">
-            分析结果
+            分析结果 · {analyzedSymbol} · {analyzedPeriod}
           </p>
           <PricingResults
             data={data}
@@ -348,17 +353,17 @@ export default function PricingAnalysisPage(): React.JSX.Element {
             setSensitivityControls={setSensitivityControls}
             handleRunSensitivity={handleRunSensitivity}
             onInspectPeer={(peer) => handleInspectScreeningResult({ ...peer } as unknown as Parameters<typeof handleInspectScreeningResult>[0])}
-            symbol={symbol}
+            symbol={analyzedSymbol}
           />
         </section>
       )}
 
       {/* ── Signal credibility (per-stock) — only after a result exists ── */}
-      {data && !loading && symbol && (
+      {data && !loading && analyzedSymbol && (
         <Reveal delay={0}>
           <section>
             <CredibilityPanel
-              data={pricingCred}
+              data={pricingCred?.symbol === analyzedSymbol ? pricingCred.response : undefined}
               title="◢ 信号可信度 · SIGNAL CREDIBILITY"
             />
           </section>

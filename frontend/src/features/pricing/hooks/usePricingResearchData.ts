@@ -95,6 +95,7 @@ export interface UsePricingResearchDataParams {
 export type UsePricingResearchDataResult = {
   // Core state
   data: Record<string, unknown> | null;
+  analysisContext: { symbol: string; period: string } | null;
   error: string | null;
   loading: boolean;
   period: string;
@@ -115,6 +116,30 @@ export type UsePricingResearchDataResult = {
 // Need React for KeyboardEvent type
 import type React from 'react';
 
+function pricingFailure(data: Record<string, unknown>): string | null {
+  if (typeof data.error === 'string' && data.error) return data.error;
+
+  const valuation = data.valuation as {
+    fair_value?: { mid?: number | null };
+    error?: string;
+  } | undefined;
+  const factor = data.factor_model as {
+    capm?: { beta?: number };
+    fama_french?: { r_squared?: number };
+    fama_french_five_factor?: { r_squared?: number };
+    error?: string;
+  } | undefined;
+  if (
+    (typeof valuation?.fair_value?.mid === 'number' && valuation.fair_value.mid > 0) ||
+    [factor?.capm?.beta, factor?.fama_french?.r_squared, factor?.fama_french_five_factor?.r_squared]
+      .some(Number.isFinite)
+  ) {
+    return null;
+  }
+  const reasons = [...new Set([valuation?.error, factor?.error].filter(Boolean))];
+  return reasons.join('；') || '暂无可用的估值或因子结果，请核对股票代码后重试。';
+}
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
@@ -127,8 +152,14 @@ export default function usePricingResearchData({
   const [symbol, setSymbol] = useState<string>(initialUrlState.symbol || '');
   const [period, setPeriod] = useState<string>(initialUrlState.period || '1y');
   const [loading, setLoading] = useState<boolean>(false);
-  const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [analysis, setAnalysis] = useState<{
+    data: Record<string, unknown>;
+    symbol: string;
+    period: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
+  const data = analysis?.data ?? null;
 
   const deferredSymbolQuery = useDeferredValue(symbol);
   const handleAnalyzeRef = useRef<((s?: string | null, p?: string | null) => Promise<void>) | null>(null);
@@ -150,22 +181,40 @@ export default function usePricingResearchData({
       const targetSymbol = String(raw || '').trim().toUpperCase();
       const targetPeriod =
         typeof overridePeriod === 'string' && overridePeriod ? overridePeriod : period;
-      if (!targetSymbol) return;
+      const version = ++requestVersion.current;
+      if (!targetSymbol || targetSymbol.length > 12) {
+        setError('请输入 1 至 12 个字符的股票代码，例如 AAPL、600519、0700.HK。');
+        setAnalysis(null);
+        setLoading(false);
+        return;
+      }
 
       setLoading(true);
       setError(null);
       try {
-        const result = await getGapAnalysis(targetSymbol, targetPeriod);
-        setData(result as Record<string, unknown>);
+        const result = await getGapAnalysis(targetSymbol, targetPeriod) as Record<string, unknown>;
+        if (version !== requestVersion.current) return;
+        const failure = pricingFailure(result);
+        if (failure) {
+          setError(failure);
+          setAnalysis(null);
+          return;
+        }
+        setAnalysis({
+          data: result,
+          symbol: typeof result.symbol === 'string' && result.symbol ? result.symbol : targetSymbol,
+          period: targetPeriod,
+        });
         searchResult.recordSearchHistory(targetSymbol);
         // Push URL state after a successful analysis
         window.history.replaceState(null, '', buildPricingUrl(targetSymbol, targetPeriod));
       } catch (err) {
+        if (version !== requestVersion.current) return;
         const e = err as { userMessage?: string; message?: string };
         setError(e.userMessage ?? e.message ?? '分析失败');
-        setData(null);
+        setAnalysis(null);
       } finally {
-        setLoading(false);
+        if (version === requestVersion.current) setLoading(false);
       }
     },
     [period, searchResult, symbol],
@@ -187,14 +236,13 @@ export default function usePricingResearchData({
 
   const analysisDetailsResult = usePricingAnalysisDetails({
     data,
-    period,
-    symbol,
+    period: analysis?.period ?? '',
+    symbol: analysis?.symbol ?? '',
   });
 
   const sensitivityResult = usePricingSensitivity({
     data,
-    researchContextSymbol: symbol,
-    symbol,
+    symbol: analysis?.symbol ?? '',
   });
 
   // --- URL sync: popstate ---
@@ -227,6 +275,7 @@ export default function usePricingResearchData({
   return {
     // Core
     data,
+    analysisContext: analysis,
     error,
     loading,
     period,
