@@ -234,7 +234,9 @@ const liveReducer = (state: LiveState, action: LiveAction): LiveState => {
 
 // Slice 2: selected-task detail
 interface DetailState {
+  taskId: string;
   detailLoading: boolean;
+  detailError: string;
   selectedTask: WorkbenchTask | null;
   timeline: TimelineEntry[];
   missingTaskNotice: { taskId: string; message: string } | null;
@@ -242,12 +244,13 @@ interface DetailState {
 
 type DetailAction =
   | { type: 'detail_reset' }
-  | { type: 'detail_load_start' }
+  | { type: 'detail_load_start'; taskId: string }
   | { type: 'detail_load_finish' }
   | {
       type: 'detail_load_success';
       selectedTask: WorkbenchTask | null;
       timeline: TimelineEntry[];
+      detailError: string;
     }
   | {
       type: 'detail_missing';
@@ -259,7 +262,9 @@ type DetailAction =
     };
 
 const DETAIL_INITIAL: DetailState = {
+  taskId: '',
   detailLoading: false,
+  detailError: '',
   selectedTask: null,
   timeline: [],
   missingTaskNotice: null,
@@ -271,9 +276,14 @@ const detailReducer = (
 ): DetailState => {
   switch (action.type) {
     case 'detail_reset':
-      return { ...state, selectedTask: null, timeline: [] };
+      return { ...DETAIL_INITIAL, missingTaskNotice: state.missingTaskNotice };
     case 'detail_load_start':
-      return { ...state, detailLoading: true };
+      return {
+        ...(state.taskId === action.taskId ? state : DETAIL_INITIAL),
+        taskId: action.taskId,
+        detailLoading: true,
+        detailError: '',
+      };
     case 'detail_load_finish':
       return { ...state, detailLoading: false };
     case 'detail_load_success':
@@ -281,6 +291,7 @@ const detailReducer = (
         ...state,
         selectedTask: action.selectedTask,
         timeline: action.timeline,
+        detailError: action.detailError,
       };
     case 'detail_missing':
       return {
@@ -387,7 +398,15 @@ export default function useResearchWorkbenchData() {
   const { loading, stats, liveOverview, liveSnapshot } = liveState;
 
   const [detailState, dispatchDetail] = useReducer(detailReducer, DETAIL_INITIAL);
-  const { detailLoading, selectedTask: taskDetail, timeline, missingTaskNotice } = detailState;
+  const { missingTaskNotice } = detailState;
+  const detailMatchesSelection = detailState.taskId === selectedTaskId;
+  const detailLoading = Boolean(selectedTaskId) && (!detailMatchesSelection || detailState.detailLoading);
+  const detailError = detailMatchesSelection ? detailState.detailError : '';
+  const taskDetail = detailMatchesSelection ? detailState.selectedTask : null;
+  const timeline = useMemo(
+    () => detailMatchesSelection ? detailState.timeline : [],
+    [detailMatchesSelection, detailState.timeline],
+  );
 
   const [tasks, setTasks] = useState<WorkbenchTask[]>([]);
   const selectedTask = useMemo(() => {
@@ -478,26 +497,32 @@ export default function useResearchWorkbenchData() {
   // -------------------------------------------------------------------------
 
   const loadTaskDetail = useCallback(async (taskId: string) => {
+    const requestId = ++taskDetailRequestRef.current;
     if (!taskId) {
       dispatchDetail({ type: 'detail_reset' });
       return;
     }
 
-    const requestId = ++taskDetailRequestRef.current;
-    dispatchDetail({ type: 'detail_load_start' });
+    dispatchDetail({ type: 'detail_load_start', taskId });
     try {
-      const [taskResponse, timelineResponse] = await Promise.all([
+      const [taskResponse, timelineResponse] = await Promise.allSettled([
         getResearchTask(taskId),
         getResearchTaskTimeline(taskId),
       ]);
       if (taskDetailRequestRef.current !== requestId) return;
+      if (taskResponse.status === 'rejected') throw taskResponse.reason;
+      const task = (taskResponse.value as { data?: WorkbenchTask })?.data;
+      if (!task || task.id !== taskId) throw new Error('Task details unavailable');
       dispatchDetail({
         type: 'detail_load_success',
-        selectedTask:
-          (taskResponse as Record<string, unknown>)?.data as WorkbenchTask ??
-          null,
+        selectedTask: task,
         timeline:
-          ((timelineResponse as Record<string, unknown>)?.data as TimelineEntry[]) ?? [],
+          timelineResponse.status === 'fulfilled'
+            ? ((timelineResponse.value as { data?: TimelineEntry[] })?.data ?? [])
+            : [],
+        detailError: timelineResponse.status === 'rejected'
+          ? '暂时无法加载任务时间线，请重试。'
+          : '',
       });
     } catch (error) {
       if (taskDetailRequestRef.current !== requestId) return;
@@ -510,6 +535,13 @@ export default function useResearchWorkbenchData() {
           },
         });
         setSelectedTaskId((current) => (current === taskId ? '' : current));
+      } else {
+        dispatchDetail({
+          type: 'detail_load_success',
+          selectedTask: null,
+          timeline: [],
+          detailError: '暂时无法加载任务详情，请重试。',
+        });
       }
     } finally {
       if (taskDetailRequestRef.current === requestId) {
@@ -733,10 +765,10 @@ export default function useResearchWorkbenchData() {
 
   const refreshCurrentTask = useCallback(
     async ({ trigger = 'manual' }: { trigger?: string } = {}) => {
-      const refreshed = await loadWorkbench({ trigger });
-      if (selectedTaskId) {
-        await loadTaskDetail(selectedTaskId);
-      }
+      const [refreshed] = await Promise.all([
+        loadWorkbench({ trigger }),
+        selectedTaskId ? loadTaskDetail(selectedTaskId) : null,
+      ]);
       return refreshed;
     },
     [loadTaskDetail, loadWorkbench, selectedTaskId],
@@ -1187,6 +1219,7 @@ export default function useResearchWorkbenchData() {
     setSelectedTaskId,
     selectedTask,
     detailLoading,
+    detailError,
     timeline,
     missingTaskNotice,
 
