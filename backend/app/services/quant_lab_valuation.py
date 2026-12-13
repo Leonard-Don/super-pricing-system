@@ -120,15 +120,24 @@ class QuantLabValuationService:
             valuation = {**valuation, "current_price": None}
             analysis = {**analysis, "valuation": valuation}
         monte_carlo = valuation.get("monte_carlo") or {}
-        fair_value = valuation.get("fair_value") or {}
+        comparable = valuation.get("comparable") or {}
         dcf = valuation.get("dcf") or {}
 
         ensemble = self._build_valuation_ensemble(
             current_price=_safe_float(valuation.get("current_price"), None),
             dcf_value=_safe_float(dcf.get("intrinsic_value"), None),
-            comparable_value=_safe_float(fair_value.get("mid"), None),
+            comparable_value=_safe_float(comparable.get("fair_value"), None),
             monte_carlo=monte_carlo,
         )
+        if ensemble["fair_value"] is None:
+            errors = dict.fromkeys(error for error in (dcf.get("error"), comparable.get("error")) if error)
+            return _json_ready({
+                "symbol": symbol,
+                "period": period,
+                "analysis": analysis,
+                "ensemble_valuation": ensemble,
+                "valuation_error": "；".join(errors) or "缺少可用的估值结果",
+            })
         history = self._append_valuation_history(symbol, period, ensemble, analysis)
         peer_matrix = self._build_peer_matrix(symbol, requested_peers, peer_limit)
 
@@ -168,6 +177,7 @@ class QuantLabValuationService:
         confidence_high = _safe_float(monte_carlo.get("p90"), max(value for _, value, _ in anchors))
         gap_pct = ((current_price - fair_value) / fair_value) * 100 if fair_value and current_price is not None else None
         return {
+            "method_version": 2,
             "fair_value": round(float(fair_value), 2),
             "confidence_interval": {
                 "low": round(float(confidence_low), 2),
@@ -190,7 +200,8 @@ class QuantLabValuationService:
         filepath = self._storage_root / "valuation_history" / f"{symbol}.json"
         filepath.parent.mkdir(parents=True, exist_ok=True)
         valuation = analysis.get("valuation") or {}
-        assumptions = (valuation.get("dcf") or {}).get("assumptions") or {}
+        dcf = valuation.get("dcf") or {}
+        assumptions = dcf.get("assumptions") or {}
         entry = {
             "timestamp": _utcnow_iso(),
             "period": period,
@@ -201,6 +212,8 @@ class QuantLabValuationService:
             "price_source": valuation.get("current_price_source"),
             "price_as_of": valuation.get("current_price_as_of"),
             "fundamentals_report_date": valuation.get("fundamentals_report_date"),
+            "method_version": ensemble["method_version"],
+            "dcf_input_notes": dcf.get("input_notes", []),
             "dcf_assumptions": {
                 key: _safe_float(assumptions.get(key), None)
                 for key in ("wacc", "initial_growth", "terminal_growth")

@@ -23,8 +23,8 @@ export interface ValuationModel {
 }
 
 export interface EnsembleValuation {
-  fair_value: number;
-  gap_pct: number;
+  fair_value: number | null;
+  gap_pct: number | null;
   models: ValuationModel[];
 }
 
@@ -37,6 +37,8 @@ export interface ValuationHistoryRow {
   price_source?: string | null;
   price_as_of?: string | null;
   fundamentals_report_date?: string | null;
+  method_version?: number;
+  dcf_input_notes?: string[];
   dcf_assumptions?: {
     wacc: number | null;
     initial_growth: number | null;
@@ -78,6 +80,7 @@ export interface PeerMatrix {
 
 export interface ValuationLabResult {
   symbol?: string;
+  valuation_error?: string;
   ensemble_valuation?: EnsembleValuation;
   analysis?: {
     valuation?: {
@@ -85,6 +88,7 @@ export interface ValuationLabResult {
       current_price_source?: string | null;
       current_price_as_of?: string | null;
       fundamentals_report_date?: string | null;
+      dcf?: { input_notes?: string[] };
     };
   };
   valuation_history?: ValuationHistoryRow[];
@@ -158,7 +162,9 @@ export default function useValuationLab(): UseValuationLabResult {
         peer_symbols: peerSymbolsArr,
       });
 
-      setResult(narrowResult(raw));
+      const next = narrowResult(raw);
+      setError(next.valuation_error ?? null);
+      setResult(next.valuation_error ? null : next);
     } catch (err) {
       const e = err as { userMessage?: string; message?: string };
       setError(e.userMessage ?? e.message ?? '估值失败');

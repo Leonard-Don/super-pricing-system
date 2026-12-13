@@ -15,6 +15,8 @@ export default function ValuationComparisonTable({
   const ratio = (value: number) => `${(value * 100).toFixed(2)}%`;
   const points = (value: number) => `${value.toFixed(2)} 个百分点`;
   const ratioDelta = (value: number) => points(value * 100);
+  const methodLabels: Record<number, string> = { 2: '按可用模型加权' };
+  const methodLabel = (version?: number) => version == null ? '历史口径' : methodLabels[version] ?? `版本 ${version}`;
   const beforeModels = Array.isArray(baseline.models) ? baseline.models : [];
   const afterModels = Array.isArray(comparison.models) ? comparison.models : [];
   const modelNames = new Set([...beforeModels, ...afterModels].map(({ model }) => model));
@@ -36,6 +38,8 @@ export default function ValuationComparisonTable({
     ['行情时间', baseline.price_as_of?.replace('T', ' ') ?? '—', comparison.price_as_of?.replace('T', ' ') ?? '—', '—'],
     ['行情来源', baseline.price_source ? getPriceSourceLabel(baseline.price_source) : '—', comparison.price_source ? getPriceSourceLabel(comparison.price_source) : '—', '—'],
     ['财报报告期', baseline.fundamentals_report_date ?? '—', comparison.fundamentals_report_date ?? '—', '—'],
+    ['估值口径', methodLabel(baseline.method_version), methodLabel(comparison.method_version), '—'],
+    ['DCF 输入说明', baseline.dcf_input_notes?.join(' ') || '—', comparison.dcf_input_notes?.join(' ') || '—', '—'],
     numericRow('综合公允价值', baseline.fair_value, comparison.fair_value, currency),
     numericRow('市场价格', baseline.market_price, comparison.market_price, currency),
     numericRow('市场偏离', baseline.gap_pct, comparison.gap_pct, (value) => `${value.toFixed(2)}%`, points),
