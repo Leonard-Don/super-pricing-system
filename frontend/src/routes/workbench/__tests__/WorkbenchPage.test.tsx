@@ -82,6 +82,7 @@ const BASE_HOOK_RETURN = {
   setSelectedTaskId: vi.fn(),
   selectedTask: null,
   detailLoading: false,
+  detailError: '',
   timeline: [],
   timelineItems: [],
   missingTaskNotice: null,
@@ -399,5 +400,21 @@ describe('WorkbenchPage', () => {
     await userEvent.click(refreshBtn);
 
     expect(refreshCurrentTask).toHaveBeenCalledOnce();
+  });
+
+  it('offers to retry the selected task after a detail error', async () => {
+    const loadTaskDetail = vi.fn();
+    mockHook.mockReturnValue({
+      ...BASE_HOOK_RETURN,
+      selectedTaskId: 't2',
+      detailError: '暂时无法加载任务详情，请重试。',
+      loadTaskDetail,
+    } as unknown as ReturnType<typeof useResearchWorkbenchData>);
+
+    render(<WorkbenchPage />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('暂时无法加载任务详情，请重试。');
+    await userEvent.click(screen.getByRole('button', { name: '重试加载任务' }));
+    expect(loadTaskDetail).toHaveBeenCalledWith('t2');
   });
 });

@@ -91,6 +91,9 @@ export default function WorkbenchPage() {
     selectedTaskId,
     setSelectedTaskId,
     selectedTask,
+    detailLoading,
+    detailError,
+    loadTaskDetail,
     timeline,
     timelineItems,
     missingTaskNotice,
@@ -290,25 +293,38 @@ export default function WorkbenchPage() {
 
             {/* Right: detail + refresh panel */}
             <div className="flex flex-col gap-4">
-              <WorkbenchDetailPanel
-                selectedTask={
-                  selectedTask as Parameters<typeof WorkbenchDetailPanel>[0]['selectedTask']
-                }
-                timeline={timeline as Parameters<typeof WorkbenchDetailPanel>[0]['timeline']}
-                timelineItems={
-                  timelineItems as Parameters<typeof WorkbenchDetailPanel>[0]['timelineItems']
-                }
-                onStatusChange={(newStatus: string) => {
-                  if (selectedTaskId) void updateTaskStatus(selectedTaskId, newStatus);
-                }}
-                onAddComment={(body: string) => {
-                  if (selectedTaskId) void addComment(selectedTaskId, body);
-                }}
-                onDeleteComment={(commentId: string) => {
-                  if (selectedTaskId) void deleteComment(selectedTaskId, commentId);
-                }}
-                snapshotSlot={snapshotSlot}
-              />
+              {detailError && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3">
+                  <p role="alert" className="text-sm text-neg">{detailError}</p>
+                  <Button size="sm" variant="outline" onClick={() => void loadTaskDetail(selectedTaskId)}>
+                    重试加载任务
+                  </Button>
+                </div>
+              )}
+              {detailLoading && !selectedTask && (
+                <p role="status" className="text-sm text-muted-foreground">正在加载任务详情…</p>
+              )}
+              {(!selectedTaskId || selectedTask) && (
+                <WorkbenchDetailPanel
+                  selectedTask={
+                    selectedTask as Parameters<typeof WorkbenchDetailPanel>[0]['selectedTask']
+                  }
+                  timeline={timeline as Parameters<typeof WorkbenchDetailPanel>[0]['timeline']}
+                  timelineItems={
+                    timelineItems as Parameters<typeof WorkbenchDetailPanel>[0]['timelineItems']
+                  }
+                  onStatusChange={(newStatus: string) => {
+                    if (selectedTaskId) void updateTaskStatus(selectedTaskId, newStatus);
+                  }}
+                  onAddComment={(body: string) => {
+                    if (selectedTaskId) void addComment(selectedTaskId, body);
+                  }}
+                  onDeleteComment={(commentId: string) => {
+                    if (selectedTaskId) void deleteComment(selectedTaskId, commentId);
+                  }}
+                  snapshotSlot={snapshotSlot}
+                />
+              )}
 
               {/* Refresh panel (priority meta + recommendations) */}
               <SelectedTaskRefreshPanel

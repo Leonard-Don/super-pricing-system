@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 
 // ---------------------------------------------------------------------------
 // Mock API modules BEFORE importing the hook
@@ -111,6 +111,43 @@ describe('useResearchWorkbenchData', () => {
   it('starts in loading state', () => {
     const { result } = renderHook(() => useResearchWorkbenchData());
     expect(result.current.loading).toBe(true);
+  });
+
+  it('does not show the previous task or timeline while a newly selected task fails and retries', async () => {
+    window.history.replaceState(null, '', '/workbench?task=task-1');
+    const secondTask = makeTask({ id: 'task-2', title: 'Second task' });
+    mockGetResearchTasks.mockResolvedValue({ data: [makeTask(), secondTask] });
+    let failRequest!: (error: Error) => void;
+    const pendingTask = new Promise((_resolve, reject) => { failRequest = reject; });
+    mockGetResearchTask.mockImplementation((taskId: string) =>
+      taskId === 'task-2' ? pendingTask : Promise.resolve(defaultTaskDetail),
+    );
+    const { result } = renderHook(() => useResearchWorkbenchData());
+    await waitFor(() => expect(result.current.selectedTask?.id).toBe('task-1'));
+
+    act(() => result.current.setSelectedTaskId('task-2'));
+    expect(result.current.selectedTask).toBeNull();
+    expect(result.current.timeline).toEqual([]);
+    expect(result.current.detailLoading).toBe(true);
+
+    await act(async () => failRequest(new Error('temporarily unavailable')));
+    expect(result.current.selectedTaskId).toBe('task-2');
+    expect(result.current.detailError).toBe('暂时无法加载任务详情，请重试。');
+
+    mockGetResearchTask.mockResolvedValue({ data: secondTask });
+    await act(() => result.current.loadTaskDetail('task-2'));
+    expect(result.current.selectedTask?.id).toBe('task-2');
+    expect(result.current.detailError).toBe('');
+  });
+
+  it('keeps the selected task when only its timeline is unavailable', async () => {
+    window.history.replaceState(null, '', '/workbench?task=task-1');
+    mockGetResearchTaskTimeline.mockRejectedValue({ response: { status: 404 } });
+    const { result } = renderHook(() => useResearchWorkbenchData());
+    await waitFor(() => expect(result.current.selectedTask?.id).toBe('task-1'));
+    expect(result.current.timeline).toEqual([]);
+    expect(result.current.detailError).toBe('暂时无法加载任务时间线，请重试。');
+    expect(result.current.missingTaskNotice).toBeNull();
   });
 
   it('loading converges to false after board load', async () => {
